@@ -52,7 +52,7 @@ function nearestInteractable() {
     if (state.cargo && state.cargo.to === isl.id) {
       bestD = d; best = { kind: 'cargo-deliver', island: isl, label: 'Deliver ' + state.cargo.goods };
     } else if (!state.cargo) {
-      var offer = L.cargoOffer(isl.id, state.deliveries); bestD = d;
+      var offer = L.errandCargo(state.errands, L.cargoOffer(isl.id, state.deliveries)); bestD = d;
       best = { kind: 'cargo-pickup', island: isl, offer,
                label: 'Load cargo: ' + offer.goods + ' → ' + L.islandById(offer.to).name.split(' · ')[0] };
     } });
@@ -92,13 +92,19 @@ function interact() {
     var goods = state.cargo.goods; state.cargo = null; state.deliveries++;
     state.hp = 100; state.stamina = 100;
     burst(player.x, player.y - 20, '#ffd166', 42, 130); G.fanfare(); banner('Cargo delivered!');
-    toast(goods + ' delivered — the harbour feeds you. Deliveries: ' +
+    var sella = L.ERRANDS[0];
+    if (state.errands[sella.id] === 1 && goods === sella.goods && it.island.id === sella.to) {
+      state.errands[sella.id] = 2;
+      toast('Ember stones ashore — Sella at the forge will want to hear this!');
+    } else toast(goods + ' delivered — the harbour feeds you. Deliveries: ' +
           state.deliveries + (state.deliveries === 3 ? ' · Harbour Runner!' : ''));
   } else if (it.kind === 'observe') { state.seen[it.creature.id] = true;
   var nSeen = L.sightingCount(Object.keys(state.seen));
   burst(it.spot.x, it.spot.y - 18, '#c9f2c0', 26, 95); G.chime([880, 1174]); banner(it.creature.name);
   toast('Field guide: ' + it.creature.name + ' of ' + it.creature.habitat +
-  ' — ' + nSeen + ' of 8 observed' + (nSeen === 4 ? ' · Field Naturalist!' : ''));
+  ' — ' + nSeen + ' of 8 observed' + (nSeen === 4 ? ' · Field Naturalist!' : '') +
+  (it.creature.id === 'moth' && state.errands['pip-moth'] === 1
+    ? ' Pip will want this news!' : ''));
   } else if (it.kind === 'lookout') { var isl = L.islandById(it.lookout.island), first = !state.lookouts[isl.id];
   state.lookouts[isl.id] = true; state.visited[isl.id] = true; state.hopT = 0.45;
   burst(it.lookout.x, it.lookout.y - 60, '#ffe9a8', 24, 90); G.chime([659, 880, 1046]); banner(isl.name);
@@ -113,7 +119,8 @@ function interact() {
       spawnRing(rs.x, rs.y + 8); G.fanfare(); banner('Lanterns restored!  ' + nMended + ' of 7');
       toast('The ' + rs.name + ' glow again — mended for good. ' +
         L.heldShells(state.shells, state.spent) + ' shells still in hand' +
-        (nMended === 3 ? ' · Isle Mender!' : '.')); }
+        (rs.island === 'lighthouse' && state.errands['ivo-lanterns'] === 1
+          ? ' — tell Ivo!' : nMended === 3 ? ' · Isle Mender!' : '.')); }
   } else if (it.kind === 'beacon') lightBeacon(it.beacon, it.index);
   else if (it.kind === 'beacon-lit') {
     var nxt = L.nextLitBeacon(Object.keys(state.lit), it.beacon.id);
@@ -156,10 +163,50 @@ function lightBeacon(beacon, index) {
   } else toast(beacon.name + ' lit early — the isles notice.');
   G.save();
 }
+function errandStats() { return { seen: Object.keys(state.seen),
+  restored: Object.keys(state.restored) }; }
+function reactionLine(npc) {
+  var isle = L.nearestIsland(npc.x, npc.y).island.id;
+  if (state.restored[isle]) return 'And look — our old lanterns glow again, ' +
+    'mended by your hands. We walk taller at dusk.';
+  if (state.lit[isle]) return 'Our beacon burns again, thanks to you — ' +
+    'ships find us now, and so does the morning.';
+  return null;
+}
+// Per errand: [offer, waiting, thanks, thanks].
+var ERRAND_LINES = {
+'sella-ember': ['Sailor, a favour? My forge is cold — it wants ember stones. ' +
+'Load a crate at Cinderpeak dock and deliver it here; the harbour board marks it for me.',
+'Ember stones — Cinderpeak dock, crate for Lanternwick. My forge holds its breath.',
+'Ember stones! Feel that heat — the forge sings tonight.',
+'Take this glow shell; supper is on me, good neighbour.'],
+'pip-moth': ['Tell me truly — do dusk moths still dance round the Lanternwick ' +
+'lanterns? Watch one up close at dusk, field-guide style, then bring me the news.',
+'No moth news yet? Dusk, Lanternwick, lantern light — they cannot resist it.',
+'Still dancing! Ha — the old isle keeps its promises.',
+'A glow shell from the mill stores, and eat before you sail.'],
+'ivo-lanterns': ['Our dock lanterns have been dark since the storm, sailor — ' +
+'boats feel for the pier like blind men. Mend them: two glow shells in hand does it.',
+'The dock lanterns, sailor — two shells held, and Gullspire welcomes boats again.',
+'A lit pier again! Forty years I waited for a sight half as kind.',
+'A glow shell for your trouble; my kettle is always on for you.'] };
 function openDialog(npc) {
   state.mode = 'dialog';
-  var lines = (npc.linesAfter && Object.keys(state.lit).length >= 6) ? npc.linesAfter : npc.lines;
-  state.dialog = { npc, line: 0, lines }; G.beep(580, 0.08, 'triangle');
+  var lines = ((npc.linesAfter && Object.keys(state.lit).length >= 6)
+    ? npc.linesAfter : npc.lines).slice();
+  var reaction = reactionLine(npc), errand = L.errandForNpc(npc.name), action = null;
+  if (errand) {
+    var status = L.errandStatus(errand, state.errands[errand.id], errandStats());
+    var talk = ERRAND_LINES[errand.id];
+    if (status === 0 && L.errandStatus(errand, 1, errandStats()) === 2) {
+      lines = [talk[0]].concat(talk.slice(2)); action = 'complete'; // already done it
+    } else if (status === 0) { lines = [lines[0], talk[0]]; action = 'accept'; }
+    else if (status === 1) lines = [talk[1]];
+    else if (status === 2) { lines = talk.slice(2); action = 'complete'; }
+    else lines.push('A good neighbour, you are. The kettle remembers.');
+    if (reaction && status !== 2) lines.push(reaction);
+  } else if (reaction) lines.push(reaction);
+  state.dialog = { npc, line: 0, lines, errand, action }; G.beep(580, 0.08, 'triangle');
 }
 function advanceDialog() {
   var d = state.dialog; if (!d) { state.mode = 'play'; return; }
@@ -167,8 +214,23 @@ function advanceDialog() {
   else G.beep(580, 0.06, 'triangle');
 }
 function closeDialog() {
-  var npc = state.dialog && state.dialog.npc;
+  var dlg = state.dialog || {}, npc = dlg.npc, errand = dlg.errand, action = dlg.action;
   state.dialog = null; state.mode = 'play';
+  if (errand && action === 'accept') {
+    state.errands[errand.id] = 1; G.chime([659, 880]);
+    banner('Errand: ' + errand.title);
+    toast(errand.short + ' (journal J)');
+    G.save();
+  } else if (errand && action === 'complete') {
+    state.errands[errand.id] = 3;
+    state.shells++; state.hp = 100; state.stamina = 100;
+    burst(player.x, player.y - 24, '#ffd166', 44, 135); G.fanfare();
+    banner('Errand complete!  ' + errand.title);
+    var doneN = L.ERRANDS.filter(function (e) { return state.errands[e.id] === 3; }).length;
+    toast('+1 glow shell from ' + errand.npc + ', and a hearty meal. Errands: ' +
+      doneN + ' of 3' + (doneN === 3 ? ' · Good Neighbour!' : ''));
+    G.save();
+  }
   if (npc && npc.elder) {
     var before = state.stage;
     state.stage = L.advanceQuest(state.stage, 'talk-elder'); catchUpQuest();
@@ -184,7 +246,7 @@ function closeDialog() {
     G.save();
   }
 }
-Object.assign(G, { screenToWorld, toast, banner, spawnRing, burst, nearestCreature,
+Object.assign(G, { screenToWorld, toast, banner, spawnRing, burst, nearestCreature, errandStats,
   nearestInteractable, interact, fastTravel, catchUpQuest, lightBeacon, openDialog,
   advanceDialog, closeDialog });
 })();

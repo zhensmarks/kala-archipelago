@@ -51,7 +51,8 @@ discovery fog that lifts as you land; 8 named NPCs who stroll their posts
 and talk; sea turtles, butterflies, birds, jellyfish that slow your hull;
 day–night cycle with golden hour, stars, fireflies and lantern glow;
 clouds and rain squalls (squall wind speeds your sail); health/stamina;
-24 glow shells; shells in hand unlock upgrades — Swift Sails (6 held),
+24 glow shells on the shores (plus 3 gifted by neighbour errands, 27
+obtainable in all); shells in hand unlock upgrades — Swift Sails (6 held),
 Bright Lantern with shell magnet (12), Sure Boots (18) — or spend 2 held
 shells to permanently mend each isle's old lantern post (glowing lantern
 string + flower ring, journal count, Isle Mender achievement at 3), so
@@ -68,7 +69,13 @@ smoke column readable across the strait; a field guide of 8 signature
 creatures, one per habitat — walk or sail up close and observe with E to
 stamp the journal; a lookout post on every island (telescope + wind
 pennant) that charts the island and stamps the journal; fast travel
-between lit beacons (F); captain's journal with 11 achievements, field
+between lit beacons (F); three neighbour errands that ride those systems
+— Sella's ember-stone cargo from Cinderpeak, Pip's dusk-moth field-guide
+news, Ivo's mended Gullspire dock lanterns — tracked in the HUD and
+journal, each gifting a glow shell and a hearty meal (Good Neighbour
+achievement for all three), while islanders remark on their own mended
+lanterns and relit beacon when you talk; captain's journal with 12
+achievements, field
 guide checklist and lookout stamps (J); beacon light
 pillars and celebration fanfare; title/pause/help/win screens; autosave
 in `localStorage`; synthesized SFX with mute.
@@ -118,10 +125,10 @@ CDN or `url(` references).
 
 | File | Scene | Size |
 |---|---|---|
-| `screenshots/01-cover.jpg` | Golden-hour Lanternwick: mended harbour lanterns glowing by the market, character at the cargo crates, moored Skiff, open water, compass, route + minimap + objective, tracker showing shells held and Mended 1/7 | 1280×720, 144,453 B |
-| `screenshots/02-boat.jpg` | Riding the Mangrove Current between Tideglass Atoll and Verdant Crown: cargo crate on deck, unmended grey lantern posts ashore, chevron current, cargo tracker row | 1280×720, 146,418 B |
-| `screenshots/03-map.jpg` | Full chart: 7 named islands, discovery fog, gold/grey beacons, dashed route via docks, current chevrons, cargo marker, objective star, legend | 1280×720, 98,190 B |
-| `screenshots/04-beacon.jpg` | Night on Nocturne Isle: First Lantern relit (6 of 6 banner), mended star lanterns glowing, Keeper dialog, stars | 1280×720, 121,497 B |
+| `screenshots/01-cover.jpg` | Golden-hour Lanternwick: mended harbour lanterns glowing by the market, character at the cargo crates, moored Skiff, open water, compass, route + minimap + objective, tracker showing shells held, Mended 1/7 and Sella's active errand | 1280×720, 151,202 B |
+| `screenshots/02-boat.jpg` | Riding the Mangrove Current between Tideglass Atoll and Verdant Crown: cargo crate on deck, unmended grey lantern posts ashore, chevron current, cargo tracker row | 1280×720, 153,525 B |
+| `screenshots/03-map.jpg` | Full chart: 7 named islands, discovery fog, gold/grey beacons, dashed route via docks, current chevrons, cargo marker, objective star, legend | 1280×720, 95,334 B |
+| `screenshots/04-beacon.jpg` | Night on Nocturne Isle: First Lantern relit (6 of 6 banner), mended star lanterns glowing, Keeper dialog, stars | 1280×720, 125,764 B |
 
 Captured headlessly from the real game via staging parameters that set up
 camera/state without affecting normal play:

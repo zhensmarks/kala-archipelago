@@ -114,7 +114,7 @@ check('fast travel hops between lit beacons and wraps', () => {
 check('journal achievements derive from voyage stats', () => {
   const fresh = L.achievementsFor({ lit: 0, shells: 0, visited: 1, won: false });
   assert.ok(fresh.every(a => !a.done));
-  const done = L.achievementsFor({ lit: 6, shells: 24, visited: 7, won: true, deliveries: 3, seen: 8, lookouts: 7, restored: 7 });
+  const done = L.achievementsFor({ lit: 6, shells: 24, visited: 7, won: true, deliveries: 3, seen: 8, lookouts: 7, restored: 7, errands: 3 });
   assert.ok(done.every(a => a.done));
   const mid = L.achievementsFor({ lit: 3, shells: 12, visited: 4, won: false });
   assert.deepStrictEqual(mid.filter(a => a.done).map(a => a.id),
@@ -239,6 +239,46 @@ check('save round-trips mended lanterns, clamps bogus spending', () => {
   assert.strictEqual(bogus.spent, 0, 'spending without mending is dropped');
   const old = L.parseSave('{"v":1,"stage":2,"taken":[]}');
   assert.deepStrictEqual(old.restored, []); assert.strictEqual(old.spent, 0);
+});
+
+// --- neighbour errands riding cargo / field guide / restoration ---
+check('three errands point at real systems and places', () => {
+  assert.strictEqual(L.ERRANDS.length, 3);
+  const sella = L.errandForNpc('Sella');
+  assert.strictEqual(sella.goods, L.CARGO_GOODS[sella.from]);
+  assert.ok(L.islandById(sella.from) && L.islandById(sella.to));
+  assert.ok(L.wildlifeById(L.errandForNpc('Pip').creature));
+  assert.ok(L.restoreFor(L.errandForNpc('Ivo').island));
+  assert.strictEqual(L.errandForNpc('Mara'), null);
+});
+check('errand status flips to ready when its system condition lands', () => {
+  const pip = L.errandForNpc('Pip'), ivo = L.errandForNpc('Ivo');
+  assert.strictEqual(L.errandStatus(pip, 0, { seen: ['moth'] }), 0, 'unasked stays unasked');
+  assert.strictEqual(L.errandStatus(pip, 1, { seen: [] }), 1);
+  assert.strictEqual(L.errandStatus(pip, 1, { seen: ['moth'] }), 2);
+  assert.strictEqual(L.errandStatus(ivo, 1, { restored: ['lighthouse'] }), 2);
+  assert.strictEqual(L.errandStatus(ivo, 3, {}), 3);
+  assert.strictEqual(L.errandStatus(ivo, 99, {}), 3, 'bogus status clamped');
+});
+check('harbour board marks Cinderpeak crates for Sella only while she waits', () => {
+  const offer = L.cargoOffer('volcano', 2);
+  const marked = L.errandCargo({ 'sella-ember': 1 }, offer);
+  assert.deepStrictEqual(marked, { from: 'volcano', to: 'village', goods: 'ember stones' });
+  assert.strictEqual(L.errandCargo({}, offer), offer, 'no errand, normal rotation');
+  assert.strictEqual(L.errandCargo({ 'sella-ember': 3 }, offer), offer, 'done, normal rotation');
+  const other = L.cargoOffer('atoll', 0);
+  assert.strictEqual(L.errandCargo({ 'sella-ember': 1 }, other), other, 'other crates untouched');
+  const ach = L.achievementsFor({ errands: 3 });
+  assert.ok(ach.find(a => a.id === 'good-neighbour').done, 'Good Neighbour at 3');
+});
+check('save round-trips errands and drops bogus ones', () => {
+  const s = { x: 900, y: 1900, stage: 3, shells: 9, taken: [], lit: [],
+              visited: ['village'], hp: 90, playSeconds: 60,
+              errands: { 'sella-ember': 3, 'pip-moth': 1, 'bogus': 2, 'ivo-lanterns': 9 } };
+  const back = L.parseSave(L.serializeSave(s));
+  assert.deepStrictEqual(back.errands, { 'sella-ember': 3, 'pip-moth': 1, 'ivo-lanterns': 3 });
+  const old = L.parseSave('{"v":1,"stage":2,"taken":[]}');
+  assert.deepStrictEqual(old.errands, {});
 });
 
 console.log('\n' + passed + ' tests passed');

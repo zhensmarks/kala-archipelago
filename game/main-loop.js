@@ -12,6 +12,7 @@ function stageScene(name) {
     state.shells = 9; state.spent = 2; state.restored = { village: true }; state.dayT = 0.455;
     state.visited = { village: true, lighthouse: true, turtle: true };
     state.seen = { gull: true, butterfly: true }; state.lookouts = { village: true };
+    state.errands = { 'sella-ember': 1 };
     player.x = 1405; player.y = 1748; player.dir = 1; player.face = -0.25;
     player.moving = true; player.walk = 2.2;
     camera.x = 1240; camera.y = 1720; camera.zoom = 1;
@@ -53,7 +54,7 @@ function stageScene(name) {
     state.lookouts = { village: true, lighthouse: true, atoll: true, volcano: true, mangrove: true };
     camera.x = 2720; camera.y = 1845; camera.zoom = 0.94;
     G.banner('Beacon relit!  6 of 6');
-    state.dialog = { npc: NPCS[7], line: 0, lines: NPCS[7].linesAfter };
+    G.openDialog(NPCS[7]); // linesAfter + mended-lantern reaction, as in play
     G.burst(2720, 1750, '#ffd166', 40, 140);
   } else if (name === 'journal' || name === 'help' || name === 'pause' || name === 'win') {
     state.mode = name; state.stage = name === 'win' ? 8 : 4;
@@ -172,6 +173,28 @@ function runSelfTest() {
     check('restoring lanterns spends shells and stays mended',
       !!state.restored.village && !!state.restored.lighthouse && state.spent === 4);
     check('mending stops when shells in hand run out', !state.restored.atoll);
+    state.mode = 'play'; // neighbour errands + islander reactions
+    var talkTo = function (npc) { player.x = npc.x; player.y = npc.y; G.interact();
+      var lines = state.dialog ? state.dialog.lines : [];
+      guard = 0; while (state.mode === 'dialog' && guard++ < 8) G.advanceDialog();
+      return lines; };
+    check('islander reacts to mended lanterns',
+      talkTo(NPCS[1]).some(function (l) { return l.indexOf('glow again') >= 0; }));
+    talkTo(NPCS[2]); // accept Sella errand
+    state.cargo = null;
+    var crate = L.cargoPoint(L.islandById('volcano'));
+    player.x = crate.x; player.y = crate.y; G.interact();
+    check('Sella errand accepted, Cinderpeak crate marked for her',
+      state.errands['sella-ember'] === 1 && !!state.cargo &&
+      state.cargo.goods === 'ember stones' && state.cargo.to === 'village');
+    crate = L.cargoPoint(L.islandById('village'));
+    player.x = crate.x; player.y = crate.y; G.interact();
+    var shellsBefore = state.shells; talkTo(NPCS[2]);
+    check('ember delivery + report gifts Sella shell',
+      state.errands['sella-ember'] === 3 && state.shells === shellsBefore + 1);
+    state.seen.moth = true; talkTo(NPCS[6]); talkTo(NPCS[3]);
+    check('moth news + mended lanterns finish Pip/Ivo errands',
+      state.errands['pip-moth'] === 3 && state.errands['ivo-lanterns'] === 3);
     var wnd = L.windAt(state.time);
     check('tailwind beats headwind', L.windBoost(wnd, wnd.x, wnd.y) >
       L.windBoost(wnd, -wnd.x, -wnd.y));
@@ -182,6 +205,8 @@ function runSelfTest() {
       !!back && back.seen.indexOf('crab') >= 0 && back.lookouts.indexOf('village') >= 0);
     check('save persists mended lanterns and shells spent',
       !!back && back.restored.indexOf('village') >= 0 && back.spent === 4);
+    check('save persists finished errands',
+      !!back && back.errands['sella-ember'] === 3 && back.errands['ivo-lanterns'] === 3);
     localStorage.removeItem(G.SAVE_KEY);
     G.newGame(); state.mode = 'title';
   } catch (err) {

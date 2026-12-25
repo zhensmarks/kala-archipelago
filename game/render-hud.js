@@ -33,7 +33,12 @@ var words = objective.split(' '), lines = 1, line = '';
 words.forEach(function (word) {
 var test = line ? line + ' ' + word : word;
 if (ctx.measureText(test).width > w - pad * 2 && line) { lines++; line = word; } else line = test; });
-var h = 34 + 28 + lines * 23 + 14 + 26 + 24 + 12 + (state.cargo ? 24 : 0);
+var errandRow = null;
+L.ERRANDS.forEach(function (e) {
+var st = L.errandStatus(e, state.errands[e.id], G.errandStats());
+if (!errandRow && (st === 1 || st === 2)) errandRow = { e, st }; });
+var h = 34 + 28 + lines * 23 + 14 + 26 + 24 + 12 + (state.cargo ? 24 : 0) +
+(errandRow ? 24 : 0);
 panel(x, y, w, h);
 ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
 fill(GOLD); ctx.font = font(700, 11.5);
@@ -79,6 +84,10 @@ ctx.fillText('▣ Cargo: ' + state.cargo.goods + ' → ' +
 L.islandById(state.cargo.to).name.split(' · ')[0], x + pad, gy + 66);
 ctx.textAlign = 'right'; fill('rgba(223,233,242,0.88)');
 ctx.fillText('Deliveries ' + state.deliveries, x + w - pad, gy + 66); }
+if (errandRow) { ctx.textAlign = 'left'; ctx.font = font(600, 13.5); fill('#ffb3c8');
+ctx.fillText('✿ Errand: ' + errandRow.e.title +
+(errandRow.st === 2 ? ' — tell ' + errandRow.e.npc + '!' : ''),
+x + pad, gy + 66 + (state.cargo ? 24 : 0)); }
 ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic'; }
 function drawCompass() {
 var w = 300, x = G.W / 2 - w / 2, y = 14;

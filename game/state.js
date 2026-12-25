@@ -26,7 +26,7 @@ var state = {
   time: 0, playSeconds: 0, toast: '', toastT: 0, banner: '', bannerT: 0,
   dialog: null, hurtT: 0, won: false, clickTarget: null, muted: false,
   visited: { village: true }, hopT: 0, shakeT: 0, cargo: null, deliveries: 0,
-  currentId: '', seen: {}, lookouts: {}, spent: 0, restored: {}
+  currentId: '', seen: {}, lookouts: {}, spent: 0, restored: {}, errands: {}
 };
 var player = { x: 900, y: 1960, vx: 0, vy: 0, dir: 1, face: -Math.PI / 2, walk: 0, moving: false, inBoat: null, speed: 0 };
 var camera = { x: player.x, y: player.y, zoom: 1 };

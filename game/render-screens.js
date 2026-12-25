@@ -169,7 +169,7 @@ ctx.fillText('» current · Fog = uncharted · M — close', x + w - 40, ly2);
 ctx.textBaseline = 'alphabetic'; }
 function drawPanelOverlay(title, lines, footer) {
 fill('rgba(4,22,36,0.66)'); ctx.fillRect(0, 0, G.W, G.H);
-var w = Math.min(680, G.W - 60), lineH = lines.length > 20 ? 22.5 : lines.length > 16 ? 25 : 31;
+var w = Math.min(680, G.W - 60), lineH = lines.length > 24 ? 20.5 : lines.length > 20 ? 22.5 : lines.length > 16 ? 25 : 31;
 var h = Math.min(G.H - 40, 128 + lines.length * lineH);
 var x = G.W / 2 - w / 2, y = G.H / 2 - h / 2;
 panel(x, y, w, h, 0.96);
@@ -179,7 +179,7 @@ ctx.fillText(title, G.W / 2, y + 56);
 pen('rgba(255,217,130,0.28)', 1);
 beginPath(); ctx.moveTo(x + 36, y + 74); ctx.lineTo(x + w - 36, y + 74); ctx.stroke();
 ctx.textAlign = 'left'; fill('#fff6e0');
-ctx.font = font(500, lines.length > 16 ? 15.5 : 17);
+ctx.font = font(500, lines.length > 24 ? 14.5 : lines.length > 16 ? 15.5 : 17);
 lines.forEach(function (line, i) {
 if (line) ctx.fillText(line, x + 40, y + 102 + i * lineH); });
 ctx.textAlign = 'center';
@@ -200,20 +200,20 @@ visited: Object.keys(state.visited).length, won: state.won,
 deliveries: state.deliveries,
 seen: L.sightingCount(Object.keys(state.seen)),
 lookouts: Object.keys(state.lookouts).length,
-restored: Object.keys(state.restored).length });
+restored: Object.keys(state.restored).length,
+errands: L.ERRANDS.filter(function (e) { return state.errands[e.id] === 3; }).length });
 var upJ = L.upgradesFor(L.heldShells(state.shells, state.spent));
 var lines = ach.map(function (a) {
 return (a.done ? '✦ ' : '○ ') + a.name + ' — ' + a.desc; });
-lines.push('');
 L.UPGRADES.forEach(function (u) {
 lines.push(u.icon + '  ' + u.name + (upJ[u.id] ? ' — unlocked ✓'
 : ' — at ' + u.shells + ' shells held')); });
 lines.push('Isles charted: ' + Object.keys(state.visited).length + '/7 · Beacons: ' +
 Object.keys(state.lit).length + '/6 · Shells: ' +
-L.heldShells(state.shells, state.spent) + ' held of ' + state.shells + ' found');
-lines.push('Lanterns mended: ' + Object.keys(state.restored).length + '/7 isles' +
-(state.spent ? ' · ' + state.spent + ' spent mending' : ''));
-lines.push('Cargo deliveries: ' + state.deliveries +
+L.heldShells(state.shells, state.spent) + ' held · ' + state.shells + ' gathered');
+lines.push('Lanterns mended: ' + Object.keys(state.restored).length + '/7' +
+(state.spent ? ' (' + state.spent + ' spent)' : '') +
+' · Cargo deliveries: ' + state.deliveries +
 (state.cargo ? ' · carrying ' + state.cargo.goods + ' → ' +
 L.islandById(state.cargo.to).name.split(' · ')[0] : ''));
 lines.push('Field guide — ' + L.sightingCount(Object.keys(state.seen)) +
@@ -222,13 +222,19 @@ for (var wi = 0; wi < L.WILDLIFE.length; wi += 2) {
 var pair = [L.WILDLIFE[wi], L.WILDLIFE[wi + 1]].map(function (w) {
 return (state.seen[w.id] ? '✓ ' : '○ ') + w.name; });
 lines.push('   ' + pair[0] + '      ' + pair[1]); }
+L.ERRANDS.forEach(function (e) {
+var st = L.errandStatus(e, state.errands[e.id], G.errandStats());
+lines.push((st === 3 ? '✦ ' : st === 2 ? '▸ ' : st === 1 ? '○ ' : '· ') +
+'✿ ' + e.title + ': ' + (st === 3 ? 'done — ' + e.npc + ' is grateful'
+: st === 2 ? 'tell ' + e.npc + ' in ' + e.home
+: st === 1 ? e.short : 'ask ' + e.npc + ' in ' + e.home)); });
 lines.push('Stamps: ' + L.ISLANDS.map(function (isl) {
 return (state.lookouts[isl.id] ? '✦' : '○') + isl.name.split(' ')[0]; }).join(' '));
 drawPanelOverlay('Captain\'s Journal', lines, 'J / Esc — back to the isles'); }
 if (state.mode === 'map') drawMapOverlay();
 if (state.mode === 'pause') drawPanelOverlay('Paused', [
 'The tide waits for no one — except you.',
-'Beacons lit: ' + Object.keys(state.lit).length + '/6 · Glow shells: ' + state.shells + '/24',
+'Beacons lit: ' + Object.keys(state.lit).length + '/6 · Glow shells gathered: ' + state.shells,
 'Progress saves automatically on this device.'
 ], 'Esc / P — resume · M — chart · J — journal · H — help');
 if (state.mode === 'help') drawPanelOverlay('How to Play', [
@@ -243,6 +249,8 @@ if (state.mode === 'help') drawPanelOverlay('How to Play', [
 'F beside a lit beacon rides its light to the next beacon.',
 'Chevron currents carry the Skiff — ride them, do not fight them.',
 'Load cargo crates at a dock (E), deliver them to the named isle.',
+'Neighbours ask errands (Sella, Pip, Ivo) — help crosses the',
+'straits via cargo, field guide, mending. Journal J.',
 'Wind fills the sail: follow the leaves + green compass arrow.',
 'Observe creatures up close (E) for the field guide; climb each',
 'island lookout (E) to chart it. Dark beacons smoulder smoke.',
@@ -252,7 +260,7 @@ if (state.mode === 'win') {
 var mins = Math.floor(state.playSeconds / 60), secs = Math.floor(state.playSeconds % 60);
 drawPanelOverlay('✦ The Lantern Isles Shine Again ✦', [
 'All six beacons burn, and the sea remembers the way home.',
-'Voyage time: ' + mins + 'm ' + secs + 's · Glow shells: ' + state.shells + '/24',
+'Voyage time: ' + mins + 'm ' + secs + 's · Glow shells gathered: ' + state.shells,
 state.shells >= 24 ? 'Every glow shell found — a true Keeper of the Isles!'
 : 'The isles are yours: free-roam and find the remaining shells.'
 ], 'Enter / click — keep exploring'); } }

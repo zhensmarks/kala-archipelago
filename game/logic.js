@@ -134,6 +134,7 @@ var visited = stats.visited || 0, won = !!stats.won; return [
 { id: 'naturalist', name: 'Field Naturalist', desc: 'Observe 4 creatures for the field guide', done: (stats.seen || 0) >= 4 },
 { id: 'far-sighted', name: 'Far Sighted', desc: 'Look out from 3 island lookouts', done: (stats.lookouts || 0) >= 3 },
 { id: 'isle-mender', name: 'Isle Mender', desc: 'Restore the old lanterns on 3 isles', done: (stats.restored || 0) >= 3 },
+{ id: 'good-neighbour', name: 'Good Neighbour', desc: 'Finish all 3 neighbour errands', done: (stats.errands || 0) >= 3 },
 { id: 'voyage', name: 'The Sea Remembers', desc: 'Finish the voyage to Mara', done: won } ]; }
 // Strait currents (chevron ribbons).
 var CURRENTS = [
@@ -205,6 +206,35 @@ var RESTORE_COST = 2, RESTORES = [
 { island: 'turtle', x: 1660, y: 2080, name: 'mill lanterns' } ];
 function restoreFor(id) { return byId(RESTORES, id, 'island'); }
 function heldShells(shells, spent) { return Math.max(0, (shells || 0) - (spent || 0)); }
+// Neighbour errands riding cargo/field-guide/restoration: helping
+// means crossing the straits. Status 0/1/2/3 = unasked/active/
+// ready/done; each gifts a shell (24 shore + 3 gifts = 27).
+var ERRANDS = [
+{ id: 'sella-ember', npc: 'Sella', home: 'Lanternwick', kind: 'cargo',
+from: 'volcano', to: 'village', goods: 'ember stones', title: 'Ember for the Forge',
+short: 'load ember stones at Cinderpeak, deliver to Lanternwick' },
+{ id: 'pip-moth', npc: 'Pip', home: 'Mistral Steps', kind: 'observe',
+creature: 'moth', title: 'Moths over Lanternwick',
+short: 'observe a Dusk Moth in lantern light, report back' },
+{ id: 'ivo-lanterns', npc: 'Ivo', home: 'Gullspire Rock', kind: 'restore',
+island: 'lighthouse', title: 'Dock Lanterns for Ivo',
+short: 'mend the Gullspire dock lanterns (2 shells held)' } ];
+function errandForNpc(name) { return byId(ERRANDS, name, 'npc'); }
+// Effective status: observing/mending flips an active errand to ready.
+function errandStatus(errand, stored, stats) {
+var s = clamp(Math.floor(+stored || 0), 0, 3);
+if (s !== 1 || !errand) return s;
+stats = stats || {};
+if (errand.kind === 'observe' && (stats.seen || []).indexOf(errand.creature) >= 0) return 2;
+if (errand.kind === 'restore' && (stats.restored || []).indexOf(errand.island) >= 0) return 2;
+return 1; }
+// While Sella waits, the harbour board marks Cinderpeak crates for her.
+function errandCargo(stored, offer) {
+if (!offer) return offer;
+var e = ERRANDS[0];
+if (offer.from === e.from && ((stored || {})[e.id] || 0) === 1)
+return { from: e.from, to: e.to, goods: e.goods };
+return offer; }
 // Save shape (localStorage), round-trip tested.
 function serializeSave(s) {
 return JSON.stringify({
@@ -213,7 +243,7 @@ shells: s.shells, taken: s.taken, lit: s.lit || [], visited: s.visited || [],
 hp: Math.round(s.hp), playSeconds: Math.round(s.playSeconds),
 deliveries: s.deliveries || 0, cargo: s.cargo || null,
 seen: s.seen || [], lookouts: s.lookouts || [],
-spent: s.spent || 0, restored: s.restored || [] }); }
+spent: s.spent || 0, restored: s.restored || [], errands: s.errands || {} }); }
 function validIds(list, lookup) {
 return (Array.isArray(list) ? list : []).filter(function (id) { return !!lookup(id); }); }
 function parseSave(text) {
@@ -237,6 +267,11 @@ s.lookouts = validIds(s.lookouts, lookoutFor);
 s.restored = validIds(s.restored, restoreFor);
 s.spent = clamp(Math.floor(+s.spent || 0), 0,
 Math.min(s.shells, s.restored.length * RESTORE_COST));
+var err = {};
+ERRANDS.forEach(function (e) {
+var v = s.errands && clamp(Math.floor(+s.errands[e.id] || 0), 0, 3);
+if (v) err[e.id] = v; });
+s.errands = err;
 return s;
 } catch (e) { return null; } }
 var api = { WORLD, ISLANDS, BEACONS, QUESTS, ELDER, islandById, beaconById,
@@ -245,7 +280,8 @@ objectiveFor, routeWaypoints, advanceQuest, litCount, mulberry32, clamp, dist,
 stepStamina, sunElevation, darkness, UPGRADES, upgradesFor, nextLitBeacon,
 achievementsFor, CURRENTS, currentAt, CARGO_GOODS, cargoOffer, cargoPoint,
 WILDLIFE, wildlifeById, sightingCount, LOOKOUTS, lookoutFor, windAt, windBoost,
-RESTORE_COST, RESTORES, restoreFor, heldShells, serializeSave, parseSave };
+RESTORE_COST, RESTORES, restoreFor, heldShells, ERRANDS, errandForNpc,
+errandStatus, errandCargo, serializeSave, parseSave };
 root.KalaLogic = api;
 if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);
