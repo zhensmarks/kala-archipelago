@@ -99,7 +99,9 @@
               'Mistral Steps has no beacon, just the best sunset in the archipelago. Rest — health returns.'] },
     { name: 'The Keeper', role: 'of the First Lantern', x: 2620, y: 1960, c: '#4a3a7d', hat: '#c9b8ff',
       lines: ['Five lights answered. Now wake the first, and the sea will remember the way home.',
-              'Nocturne keeps its dusk so the stars can find us.'] }
+              'Nocturne keeps its dusk so the stars can find us.'],
+      linesAfter: ['Six lights answered, and the first burns again. The sea remembers the way home.',
+              'Sail back to Mara in Lanternwick, Keeper of the Isles.'] }
   ];
   NPCS.forEach(function (n, i) { n.hx = n.x; n.hy = n.y; n.ph = i * 1.7; n.walk = 0; });
   // One sailboat moored at every island dock, so you can never be stranded.
@@ -386,13 +388,15 @@
   }
   function openDialog(npc) {
     state.mode = 'dialog';
-    state.dialog = { npc: npc, line: 0 };
+    var lines = (npc.linesAfter && Object.keys(state.lit).length >= 6)
+      ? npc.linesAfter : npc.lines;
+    state.dialog = { npc: npc, line: 0, lines: lines };
     beep(580, 0.08, 'triangle');
   }
   function advanceDialog() {
     var d = state.dialog; if (!d) { state.mode = 'play'; return; }
     d.line++;
-    if (d.line >= d.npc.lines.length) closeDialog();
+    if (d.line >= (d.lines || d.npc.lines).length) closeDialog();
     else beep(580, 0.06, 'triangle');
   }
   function closeDialog() {
@@ -1246,8 +1250,10 @@
     ctx.restore();
     // Name label when close, or for the current objective.
     var obj = L.objectiveFor(state.stage);
-    if (L.dist(player.x, player.y, b.x, b.y) < 430 || obj.beaconId === b.id) {
-      labelPill(s.x, s.y - (b.kind === 'lighthouse' ? 168 : 158), b.name + (lit ? '  ✦' : ''), lit ? '#ffe9a8' : '#dfe9f2');
+    var isObjective = obj.beaconId === b.id && state.stage < 8;
+    if (L.dist(player.x, player.y, b.x, b.y) < 340 || isObjective) {
+      queueLabel(s.x, s.y - (b.kind === 'lighthouse' ? 168 : 158),
+        b.name + (lit ? '  ✦' : ''), lit ? '#ffe9a8' : '#dfe9f2', isObjective ? 50 : 30);
     }
     if (lit) {
       glowAt(s.x, s.y - 70, 140 * pulse, 'rgba(255,205,90,0.24)');
@@ -1268,15 +1274,53 @@
       }
     }
   }
-  function labelPill(x, y, text, colour) {
-    ctx.font = '600 14px system-ui, sans-serif';
-    var w = ctx.measureText(text).width + 20;
-    ctx.fillStyle = 'rgba(8,32,48,0.78)';
-    roundRect(x - w / 2, y - 13, w, 26, 13); ctx.fill();
-    ctx.strokeStyle = 'rgba(255,217,130,0.65)'; ctx.lineWidth = 1.4;
-    roundRect(x - w / 2, y - 13, w, 26, 13); ctx.stroke();
+  // Typography: one display serif for titles, one clean UI sans for
+  // everything read at a glance. System fonts only (offline, no downloads).
+  var FONT_DISPLAY = 'Georgia, "Iowan Old Style", "Times New Roman", serif';
+  var FONT_UI = 'system-ui, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif';
+  function font(weight, size, family) {
+    return weight + ' ' + size + 'px ' + (family || FONT_UI);
+  }
+  // World labels queue up and are placed by priority at the end of the
+  // frame; a label that would overlap a kept label is dropped, so names
+  // never stack on each other or on the character.
+  var labelQueue = [];
+  function queueLabel(x, y, text, colour, prio, small) {
+    labelQueue.push({ x: x, y: y, text: text, colour: colour, prio: prio, small: !!small });
+  }
+  function drawLabelPill(x, y, text, colour, small) {
+    ctx.font = font(600, small ? 12.5 : 13.5);
+    var w = ctx.measureText(text).width + 20, h = small ? 22 : 25;
+    x = L.clamp(x, w / 2 + 6, W - w / 2 - 6);
+    y = L.clamp(y, h / 2 + 6, H - h / 2 - 6);
+    ctx.fillStyle = 'rgba(8,32,48,0.88)';
+    roundRect(x - w / 2, y - h / 2, w, h, h / 2); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,217,130,0.60)'; ctx.lineWidth = 1.3;
+    roundRect(x - w / 2, y - h / 2, w, h, h / 2); ctx.stroke();
     ctx.fillStyle = colour; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillText(text, x, y + 1);
+    ctx.fillText(text, x, y + 0.5);
+    ctx.textBaseline = 'alphabetic';
+    return { x: x - w / 2, y: y - h / 2, w: w, h: h };
+  }
+  function labelPill(x, y, text, colour) { drawLabelPill(x, y, text, colour, false); }
+  function flushLabels() {
+    var items = labelQueue; labelQueue = [];
+    items.sort(function (a, b) { return b.prio - a.prio; });
+    var kept = [];
+    items.forEach(function (it) {
+      ctx.font = font(600, it.small ? 12.5 : 13.5);
+      var w = ctx.measureText(it.text).width + 20, h = it.small ? 22 : 25;
+      var cx = L.clamp(it.x, w / 2 + 6, W - w / 2 - 6);
+      var cy = L.clamp(it.y, h / 2 + 6, H - h / 2 - 6);
+      var rect = { x: cx - w / 2 - 3, y: cy - h / 2 - 3, w: w + 6, h: h + 6 };
+      var clash = kept.some(function (k) {
+        return rect.x < k.x + k.w && rect.x + rect.w > k.x &&
+               rect.y < k.y + k.h && rect.y + rect.h > k.y;
+      });
+      if (clash) return;
+      kept.push(rect);
+      drawLabelPill(it.x, it.y, it.text, it.colour, it.small);
+    });
   }
   function roundRect(x, y, w, h, r) {
     ctx.beginPath();
@@ -1309,9 +1353,9 @@
         var s = toScreen(x, y);
         var fade = 0.55 + 0.45 * Math.sin(state.time * 3 - d * 0.02);
         ctx.fillStyle = 'rgba(120,70,10,' + (0.45 * fade) + ')';
-        ctx.beginPath(); ctx.arc(s.x, s.y + 2, 6.5, 0, 6.2832); ctx.fill();
+        ctx.beginPath(); ctx.arc(s.x, s.y + 2, 7.6, 0, 6.2832); ctx.fill();
         ctx.fillStyle = 'rgba(255,205,80,' + (0.95 * fade) + ')';
-        ctx.beginPath(); ctx.arc(s.x, s.y, 5.5, 0, 6.2832); ctx.fill();
+        ctx.beginPath(); ctx.arc(s.x, s.y, 6.4, 0, 6.2832); ctx.fill();
         ctx.fillStyle = 'rgba(255,248,220,' + fade + ')';
         ctx.beginPath(); ctx.arc(s.x - 1.5, s.y - 1.5, 2.2, 0, 6.2832); ctx.fill();
       }
@@ -1331,17 +1375,18 @@
       var ang = Math.atan2(os.y - H / 2, os.x - W / 2);
       var ex = W / 2 + Math.cos(ang) * (Math.min(W, H) / 2 - 70);
       var ey = H / 2 + Math.sin(ang) * (Math.min(W, H) / 2 - 70);
-      ex = L.clamp(ex, 96, W - 96);
-      ey = L.clamp(ey, 196, H - 110);
+      ex = L.clamp(ex, 110, W - 110);
+      ey = L.clamp(ey, 210, H - 150);
       ctx.save(); ctx.translate(ex, ey); ctx.rotate(ang);
-      ctx.fillStyle = 'rgba(8,32,48,0.80)';
-      ctx.beginPath(); ctx.arc(0, 0, 24, 0, 6.2832); ctx.fill();
+      ctx.fillStyle = 'rgba(8,32,48,0.85)';
+      ctx.beginPath(); ctx.arc(0, 0, 21, 0, 6.2832); ctx.fill();
       ctx.strokeStyle = '#ffd166'; ctx.lineWidth = 2; ctx.stroke();
       ctx.fillStyle = '#ffd166';
-      ctx.beginPath(); ctx.moveTo(13, 0); ctx.lineTo(-7, -9); ctx.lineTo(-3, 0); ctx.lineTo(-7, 9); ctx.closePath(); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(11, 0); ctx.lineTo(-6, -8); ctx.lineTo(-2.5, 0); ctx.lineTo(-6, 8); ctx.closePath(); ctx.fill();
       ctx.restore();
       var metres = Math.round(L.dist(player.x, player.y, obj.x, obj.y) / 10);
-      labelPill(ex, ey + 42, obj.label + ' · ' + metres + 'm', '#ffe9a8');
+      // Label sits a clear gap below the arrow disc, never under it.
+      queueLabel(ex, ey + 46, obj.label + ' · ' + metres + 'm', '#ffe9a8', 60);
     }
   }
   function drawStar(x, y, rOut, rIn, fill, stroke) {
@@ -1384,7 +1429,7 @@
     ellipse(ctx, 0, 0, 7, 7, '#8a623d');
     ctx.restore();
     ctx.restore();
-    if (L.dist(player.x, player.y, 1800, 2105) < 430) labelPill(s.x, s.y - 178, 'Mistral Windmill', '#fff3d6');
+    if (L.dist(player.x, player.y, 1800, 2105) < 320) queueLabel(s.x, s.y - 178, 'Mistral Windmill', '#fff3d6', 20);
   }
   function drawWorld() {
     // Terrain slice.
@@ -1455,7 +1500,7 @@
       ctx.beginPath(); ctx.ellipse(cs.x, cs.y, 190 * c.s, 62 * c.s, 0, 0, 6.2832); ctx.fill();
       ctx.beginPath(); ctx.ellipse(cs.x + 90 * c.s, cs.y + 18, 130 * c.s, 46 * c.s, 0, 0, 6.2832); ctx.fill();
     });
-    drawRoute();
+    if (state.mode === 'play' || state.mode === 'dialog') drawRoute();
     // Lantern posts with warm glow (stronger at dusk/night).
     var darkNow = L.darkness(state.dayT);
     LANTERNS.forEach(function (lp) {
@@ -1574,16 +1619,26 @@
     L.BEACONS.forEach(function (b) { if (onScreen(b.x, b.y, 260)) drawBeacon(b); });
     drawWindmill();
     // NPCs with name labels when near.
+    var nearestNpc = null, nearestNpcD = Infinity;
+    NPCS.forEach(function (n) {
+      var d = L.dist(player.x, player.y, n.x, n.y);
+      if (d < nearestNpcD) { nearestNpcD = d; nearestNpc = n; }
+    });
     NPCS.forEach(function (n) {
       if (!onScreen(n.x, n.y, 90)) return;
       var s = toScreen(n.x, n.y);
-      var near = L.dist(player.x, player.y, n.x, n.y) < 330;
+      var dNpc = L.dist(player.x, player.y, n.x, n.y);
       drawPersonAt(s.x, s.y, { c: n.c, hat: n.hat }, player.x >= n.x ? 1 : -1, n.walk || 0, !n.elder, false);
-      if (near || n.elder) labelPill(s.x, s.y - 74, n.name + ' · ' + n.role, '#fff3d6');
+      var questElder = n.elder && (state.stage === 0 || state.stage === 7);
+      if (questElder || (n === nearestNpc && dNpc < 300)) {
+        queueLabel(s.x, s.y - 76, n.name + ' · ' + n.role, '#fff3d6', questElder ? 46 : 42);
+      } else if (dNpc < 300) {
+        queueLabel(s.x, s.y - 72, n.name, 'rgba(255,243,214,0.92)', 12, true);
+      }
       if (n.elder && state.stage === 0) {
         var bobY = Math.sin(state.time * 3) * 4;
         ctx.fillStyle = '#ffd166';
-        ctx.font = 'bold 26px Georgia, serif'; ctx.textAlign = 'center';
+        ctx.font = font(700, 26, FONT_DISPLAY); ctx.textAlign = 'center';
         ctx.fillText('!', s.x, s.y - 100 + bobY);
       }
     });
@@ -1647,6 +1702,7 @@
     vg.addColorStop(0, 'rgba(4,20,34,0)');
     vg.addColorStop(1, 'rgba(4,20,34,0.30)');
     ctx.fillStyle = vg; ctx.fillRect(0, 0, W, H);
+    if (state.mode === 'play' || state.mode === 'dialog') flushLabels(); else labelQueue = [];
   }
   function drawSkyTint() {
     var dark = L.darkness(state.dayT);
@@ -1723,90 +1779,123 @@
     if (line) ctx.fillText(line, x, yy);
     return yy;
   }
+  // One calm quest panel: chapter, objective, then a single aligned
+  // progress grid. The day phase lives in the eyebrow row; there is no
+  // separate clock pill. Beacon pips are the progress — no duplicate
+  // counter saying the same thing twice.
+  function dayPhase() {
+    var phase = state.dayT < 0.06 || state.dayT > 0.94 ? 'Dawn'
+      : state.dayT < 0.4 ? 'Day' : state.dayT < 0.58 ? 'Dusk' : 'Night';
+    var wx = state.weather === 'rain' ? ' · Rain' : state.weather === 'cloudy' ? ' · Cloudy' : '';
+    return (phase === 'Night' ? '☾ ' : '☀ ') + phase + wx;
+  }
   function drawQuestTracker() {
-    var x = 18, y = 16, w = 448;
+    var x = 16, y = 14, w = 384, pad = 16;
     var quest = L.QUESTS[Math.min(state.stage, 7)];
-    ctx.font = '600 20px system-ui, sans-serif';
-    // Measure objective lines for panel height.
-    var words = quest.text.split(' '), lines = 1, line = '';
+    var objective = state.stage >= 8
+      ? 'Free-roam: sail anywhere, find every glow shell.' : quest.text;
+    ctx.font = font(600, 18);
+    var words = objective.split(' '), lines = 1, line = '';
     words.forEach(function (word) {
       var test = line ? line + ' ' + word : word;
-      if (ctx.measureText(test).width > w - 36 && line) { lines++; line = word; } else line = test;
+      if (ctx.measureText(test).width > w - pad * 2 && line) { lines++; line = word; } else line = test;
     });
-    var h = 74 + lines * 24 + 58;
+    var h = 34 + 28 + lines * 23 + 14 + 26 + 24 + 12;
     panel(x, y, w, h);
     ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+    // Eyebrow: game name left, day phase right, one row.
     ctx.fillStyle = '#ffd166';
-    ctx.font = '700 13px system-ui, sans-serif';
-    ctx.fillText('K A L A   A R C H I P E L A G O', x + 18, y + 26);
+    ctx.font = font(700, 11.5);
+    if ('letterSpacing' in ctx) ctx.letterSpacing = '2.4px';
+    ctx.fillText('KALA ARCHIPELAGO', x + pad, y + 24);
+    if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
+    ctx.textAlign = 'right';
+    ctx.fillStyle = 'rgba(223,233,242,0.88)';
+    ctx.font = font(600, 12.5);
+    ctx.fillText(dayPhase(), x + w - pad, y + 24);
+    ctx.textAlign = 'left';
+    // Chapter title (display serif) and objective (UI sans, large).
     ctx.fillStyle = '#fff6e0';
-    ctx.font = '700 23px Georgia, serif';
-    ctx.fillText(state.stage >= 8 ? 'The Lantern Isles Shine' : quest.title, x + 18, y + 54);
+    ctx.font = font(700, 21, FONT_DISPLAY);
+    ctx.fillText(state.stage >= 8 ? 'The Lantern Isles Shine' : quest.title, x + pad, y + 52);
     ctx.fillStyle = '#ffe9a8';
-    ctx.font = '600 20px system-ui, sans-serif';
-    var endY = wrapText(state.stage >= 8 ? 'Free-roam: sail anywhere, find every glow shell.' : quest.text,
-      x + 18, y + 82, w - 36, 24);
-    // Beacon pips + shell counter.
+    ctx.font = font(600, 18);
+    var endY = wrapText(objective, x + pad, y + 78, w - pad * 2, 23);
+    // Hairline, then the progress grid.
+    var gy = endY + 16;
+    ctx.strokeStyle = 'rgba(255,217,130,0.28)'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(x + pad, gy); ctx.lineTo(x + w - pad, gy); ctx.stroke();
+    // Row 1: beacon pips + count (one representation), shells right.
     var litN = Object.keys(state.lit).length;
     for (var i = 0; i < 6; i++) {
-      var px = x + 26 + i * 30, py = endY + 26;
-      if (state.lit[L.BEACONS[i].id]) drawStar(px, py, 10, 4.4, '#ffd166', '#a86e10');
-      else drawStar(px, py, 10, 4.4, 'rgba(160,175,195,0.55)', 'rgba(220,230,240,0.7)');
+      var px = x + pad + 8 + i * 22, py = gy + 17;
+      if (state.lit[L.BEACONS[i].id]) drawStar(px, py, 8, 3.6, '#ffd166', '#a86e10');
+      else drawStar(px, py, 8, 3.6, 'rgba(160,175,195,0.45)', 'rgba(220,230,240,0.65)');
     }
+    ctx.font = font(600, 14);
     ctx.fillStyle = '#dfe9f2';
-    ctx.font = '600 16px system-ui, sans-serif';
-    ctx.fillText('Beacons ' + litN + '/6', x + 208, endY + 32);
+    ctx.textBaseline = 'middle';
+    ctx.fillText(litN + ' of 6 beacons lit', x + pad + 142, gy + 18);
+    ctx.textAlign = 'right';
     ctx.fillStyle = '#ffe9a8';
-    ctx.fillText('Shells ' + state.shells + '/24', x + 322, endY + 32);
-    // Upgrades + charted islands.
+    ctx.fillText('Shells ' + state.shells + '/24', x + w - pad, gy + 18);
+    // Row 2: upgrades owned (or the next one, truthfully), isles right.
     var up = L.upgradesFor(state.shells);
     var shortName = { sails: 'Sails', lantern: 'Lantern', boots: 'Boots' };
     var owned = L.UPGRADES.filter(function (u) { return up[u.id]; })
-      .map(function (u) { return u.icon + ' ' + shortName[u.id]; }).join('  ');
-    ctx.font = '600 13.5px system-ui, sans-serif';
-    ctx.fillStyle = owned ? '#a8e3c8' : 'rgba(223,233,242,0.75)';
-    ctx.fillText(owned || ('Next upgrade: ' + up.next.icon + ' ' + up.next.name +
-      ' at ' + up.next.shells + ' shells'), x + 18, endY + 58);
-    ctx.fillStyle = 'rgba(223,233,242,0.9)';
-    ctx.textAlign = 'right';
-    ctx.fillText('Isles charted ' + Object.keys(state.visited).length + '/7', x + w - 18, endY + 58);
+      .map(function (u) { return u.icon + ' ' + shortName[u.id]; }).join('   ');
     ctx.textAlign = 'left';
+    ctx.font = font(600, 13);
+    ctx.fillStyle = owned ? '#a8e3c8' : 'rgba(223,233,242,0.78)';
+    ctx.fillText(owned || ('Next: ' + up.next.icon + ' ' + up.next.name +
+      ' at ' + up.next.shells + ' shells'), x + pad, gy + 42);
+    ctx.textAlign = 'right';
+    ctx.fillStyle = 'rgba(223,233,242,0.88)';
+    ctx.fillText('Isles ' + Object.keys(state.visited).length + '/7', x + w - pad, gy + 42);
+    ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
   }
-  // Compass ribbon: cardinal ticks + golden objective marker.
+  // Slim compass ribbon between the two panels; the objective star gets a
+  // dark disc so it never collides with a cardinal letter.
   function drawCompass() {
-    var w = 340, x = W / 2 - w / 2, y = 16;
+    var w = 300, x = W / 2 - w / 2, y = 14;
     if (W < 1180) return; // keep narrow windows uncluttered
-    panel(x, y, w, 36, 0.80);
+    panel(x, y, w, 32, 0.78);
     var heading = Math.atan2(Math.cos(player.face), -Math.sin(player.face)); // 0 = north
     var dirs = [['N', 0], ['NE', 0.785], ['E', 1.571], ['SE', 2.356],
                 ['S', 3.142], ['SW', -2.356], ['W', -1.571], ['NW', -0.785]];
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    dirs.forEach(function (d) {
-      var rel = shortAngle(d[1] - heading);
-      if (Math.abs(rel) > 1.25) return;
-      var cx = W / 2 + rel / 1.25 * (w / 2 - 26);
-      ctx.font = d[0].length === 1 ? '700 17px Georgia, serif' : '600 12px system-ui, sans-serif';
-      ctx.fillStyle = d[0] === 'N' ? '#ff9d7a' : '#dfe9f2';
-      ctx.globalAlpha = 1 - Math.abs(rel) / 1.6;
-      ctx.fillText(d[0], cx, y + 19);
-      ctx.globalAlpha = 1;
-    });
+    var ox = null;
     if (state.stage < 8) {
       var obj = L.objectiveFor(state.stage);
       var oa = Math.atan2(obj.x - player.x, -(obj.y - player.y));
       var orel = L.clamp(shortAngle(oa - heading), -1.02, 1.02);
-      var ox = W / 2 + orel / 1.25 * (w / 2 - 26);
-      drawStar(ox, y + 19, 9.5, 4.2, '#ffd166', '#a86e10');
+      ox = W / 2 + orel / 1.25 * (w / 2 - 24);
+      ctx.fillStyle = 'rgba(7,34,52,0.92)';
+      ctx.beginPath(); ctx.arc(ox, y + 16, 10.5, 0, 6.2832); ctx.fill();
+      drawStar(ox, y + 16, 8, 3.6, '#ffd166', '#a86e10');
     }
+    dirs.forEach(function (d) {
+      var rel = shortAngle(d[1] - heading);
+      if (Math.abs(rel) > 1.25) return;
+      var cx = W / 2 + rel / 1.25 * (w / 2 - 24);
+      if (ox !== null && Math.abs(cx - ox) < 20) return; // star owns that spot
+      ctx.font = d[0].length === 1 ? font(700, 15, FONT_DISPLAY) : font(600, 11.5);
+      ctx.fillStyle = d[0] === 'N' ? '#ff9d7a' : '#dfe9f2';
+      ctx.globalAlpha = 1 - Math.abs(rel) / 1.6;
+      ctx.fillText(d[0], cx, y + 17);
+      ctx.globalAlpha = 1;
+    });
     ctx.fillStyle = '#ffd166';
     ctx.beginPath();
-    ctx.moveTo(W / 2 - 6, y + 36); ctx.lineTo(W / 2 + 6, y + 36); ctx.lineTo(W / 2, y + 27);
+    ctx.moveTo(W / 2 - 5, y + 32); ctx.lineTo(W / 2 + 5, y + 32); ctx.lineTo(W / 2, y + 24);
     ctx.closePath(); ctx.fill();
     ctx.textBaseline = 'alphabetic';
   }
+  // Minimap with its footer inside the frame: map, then one caption row.
   function drawMinimap() {
-    var w = 238, h = 176, x = W - w - 18, y = 16;
-    panel(x - 6, y - 6, w + 12, h + 12, 0.88);
+    var w = 232, h = 164, foot = 24;
+    var x = W - w - 22, y = 20;
+    panel(x - 6, y - 6, w + 12, h + foot + 12, 0.88);
     var sx = w / L.WORLD.w, sy = h / L.WORLD.h;
     ctx.save();
     roundRect(x, y, w, h, 9); ctx.clip();
@@ -1824,7 +1913,6 @@
       }
     });
     ctx.restore();
-    // Route.
     if (state.stage < 8) {
       var pts = L.routeWaypoints(player.x, player.y, state.stage, !!player.inBoat);
       ctx.strokeStyle = '#ffd166'; ctx.lineWidth = 2.6; ctx.setLineDash([6, 5]);
@@ -1841,7 +1929,6 @@
     L.BEACONS.forEach(function (b) {
       ellipse(ctx, x + b.x * sx, y + b.y * sy, 4, 4, state.lit[b.id] ? '#ffd166' : '#aeb9c4');
     });
-    // Player marker with heading.
     var px = x + player.x * sx, py = y + player.y * sy;
     ctx.save(); ctx.translate(px, py); ctx.rotate(player.face);
     ctx.fillStyle = '#ffffff';
@@ -1849,82 +1936,98 @@
     ctx.strokeStyle = '#08304a'; ctx.lineWidth = 1.6; ctx.stroke();
     ctx.restore();
     ctx.restore();
+    // Caption row inside the frame.
+    ctx.textBaseline = 'middle';
     ctx.fillStyle = '#ffe9a8';
-    ctx.font = '700 15px Georgia, serif'; ctx.textAlign = 'left';
-    ctx.fillText('N', x + 8, y + 20);
-    ctx.font = '600 12px system-ui, sans-serif';
+    ctx.font = font(700, 13, FONT_DISPLAY); ctx.textAlign = 'left';
+    ctx.fillText('N ↑', x + 2, y + h + foot / 2 + 1);
+    ctx.font = font(600, 12.5);
     ctx.fillStyle = 'rgba(223,233,242,0.92)';
-    ctx.fillText('M — full chart', x + w - 86, y + h - 8);
+    ctx.textAlign = 'right';
+    ctx.fillText('M — full chart', x + w - 2, y + h + foot / 2 + 1);
+    ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
   }
+  // Health/stamina are real systems (lava burns, sprint drains) but only
+  // earn screen space while they are not full. No permanent bar panel.
   function drawBars() {
-    var x = 18, y = H - 78;
-    panel(x - 6, y - 8, 262, 66, 0.82);
-    ctx.textAlign = 'left';
-    ctx.font = '700 13px system-ui, sans-serif';
-    ctx.fillStyle = '#ffd9d9'; ctx.fillText('HEALTH', x + 4, y + 12);
-    ctx.fillStyle = 'rgba(255,255,255,0.18)'; roundRect(x + 66, y + 2, 178, 12, 6); ctx.fill();
-    ctx.fillStyle = state.hp > 30 ? '#e8544e' : '#ff2e2e';
-    if (state.hp > 0) { roundRect(x + 66, y + 2, 178 * state.hp / 100, 12, 6); ctx.fill(); }
-    ctx.fillStyle = '#d9f2e2'; ctx.fillText('STAMINA', x + 4, y + 36);
-    ctx.fillStyle = 'rgba(255,255,255,0.18)'; roundRect(x + 66, y + 26, 178, 12, 6); ctx.fill();
-    ctx.fillStyle = '#4ecb71';
-    if (state.stamina > 0) { roundRect(x + 66, y + 26, 178 * state.stamina / 100, 12, 6); ctx.fill(); }
-    // Day clock + weather.
-    var phase = state.dayT < 0.06 || state.dayT > 0.94 ? 'Dawn'
-      : state.dayT < 0.4 ? 'Day' : state.dayT < 0.58 ? 'Dusk' : 'Night';
-    var wx = state.weather === 'rain' ? ' · Rain' : state.weather === 'cloudy' ? ' · Cloudy' : '';
-    labelPill(x + 124, y - 30, (phase === 'Night' ? '☾ ' : '☀ ') + phase + wx, '#fff3d6');
-    // Controls hint.
-    ctx.font = '600 14px system-ui, sans-serif';
-    var hint = player.inBoat ? 'WASD sail · E step ashore · M chart · J journal'
-                             : 'WASD walk · E talk / light · F beacon travel · M chart · J journal';
-    var hw = ctx.measureText(hint).width + 26;
+    var rows = [];
+    if (state.hp < 99.5) rows.push({ label: 'Health', v: state.hp, c: state.hp > 30 ? '#e8544e' : '#ff2e2e' });
+    if (state.stamina < 99.5) rows.push({ label: 'Stamina', v: state.stamina, c: '#4ecb71' });
+    if (!rows.length) return;
+    var x = 16, bw = 150, rh = 22;
+    var y = H - 16 - rows.length * rh;
+    ctx.fillStyle = 'rgba(7,34,52,0.82)';
+    roundRect(x, y - 4, 76 + bw + 12, rows.length * rh + 8, 10); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,217,130,0.45)'; ctx.lineWidth = 1.2;
+    roundRect(x, y - 4, 76 + bw + 12, rows.length * rh + 8, 10); ctx.stroke();
+    rows.forEach(function (r, i) {
+      var ry = y + i * rh + rh / 2;
+      ctx.font = font(600, 12.5);
+      ctx.fillStyle = '#dfe9f2'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+      ctx.fillText(r.label, x + 12, ry);
+      ctx.fillStyle = 'rgba(255,255,255,0.18)';
+      roundRect(x + 76, ry - 4, bw, 8, 4); ctx.fill();
+      if (r.v > 0) {
+        ctx.fillStyle = r.c;
+        roundRect(x + 76, ry - 4, Math.max(8, bw * r.v / 100), 8, 4); ctx.fill();
+      }
+    });
+    ctx.textBaseline = 'alphabetic';
+  }
+  // Controls hint only while the voyage is new (stage 0); after that the
+  // help screen (H) carries it and the world stays clean.
+  function drawControlsHint() {
+    if (state.stage !== 0 || state.mode !== 'play') return;
+    ctx.font = font(600, 13);
+    var hint = 'WASD move · E interact · M chart · H help';
+    var hw = ctx.measureText(hint).width + 28;
     ctx.fillStyle = 'rgba(7,34,52,0.78)';
-    roundRect(W - hw - 18, H - 46, hw, 30, 15); ctx.fill();
-    ctx.strokeStyle = 'rgba(255,217,130,0.55)'; ctx.lineWidth = 1.4;
-    roundRect(W - hw - 18, H - 46, hw, 30, 15); ctx.stroke();
-    ctx.fillStyle = '#dfe9f2'; ctx.textAlign = 'center';
-    ctx.fillText(hint, W - hw / 2 - 18, H - 26);
+    roundRect(W - hw - 16, H - 44, hw, 28, 14); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,217,130,0.5)'; ctx.lineWidth = 1.2;
+    roundRect(W - hw - 16, H - 44, hw, 28, 14); ctx.stroke();
+    ctx.fillStyle = '#dfe9f2'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(hint, W - hw / 2 - 16, H - 29);
+    ctx.textBaseline = 'alphabetic';
+  }
+  function centrePill(text, centreY, size, weight, colour, stroke) {
+    ctx.font = font(weight, size);
+    var w = ctx.measureText(text).width + 40, h = size + 20;
+    ctx.fillStyle = 'rgba(7,34,52,0.90)';
+    roundRect(W / 2 - w / 2, centreY - h / 2, w, h, h / 2); ctx.fill();
+    ctx.strokeStyle = stroke; ctx.lineWidth = 1.8;
+    roundRect(W / 2 - w / 2, centreY - h / 2, w, h, h / 2); ctx.stroke();
+    ctx.fillStyle = colour; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(text, W / 2, centreY + 0.5);
+    ctx.textBaseline = 'alphabetic';
+    return h;
   }
   function drawHUD() {
     drawQuestTracker();
     drawCompass();
     drawMinimap();
     drawBars();
-    // Interact prompt.
+    drawControlsHint();
+    // Toast and interact prompt share one bottom-centre slot: the prompt
+    // sits lowest, the toast stacks a clear gap above it. Never overlap.
+    var promptH = 0;
     if (state.mode === 'play') {
       var it = nearestInteractable();
-      if (it) {
-        ctx.font = '700 19px system-ui, sans-serif';
-        var text = 'E — ' + it.label;
-        var w = ctx.measureText(text).width + 40;
-        ctx.fillStyle = 'rgba(7,34,52,0.90)';
-        roundRect(W / 2 - w / 2, H - 118, w, 42, 21); ctx.fill();
-        ctx.strokeStyle = '#ffd166'; ctx.lineWidth = 2.2;
-        roundRect(W / 2 - w / 2, H - 118, w, 42, 21); ctx.stroke();
-        ctx.fillStyle = '#fff6e0'; ctx.textAlign = 'center';
-        ctx.fillText(text, W / 2, H - 90);
-      }
+      if (it) promptH = centrePill('E — ' + it.label, H - 52, 17, 700, '#fff6e0', '#ffd166');
     }
     if (state.toastT > 0 && state.toast) {
       ctx.globalAlpha = Math.min(1, state.toastT / 0.6);
-      ctx.font = '600 18px system-ui, sans-serif';
-      var tw = ctx.measureText(state.toast).width + 38;
-      ctx.fillStyle = 'rgba(7,34,52,0.88)';
-      roundRect(W / 2 - tw / 2, H - 172, tw, 38, 19); ctx.fill();
-      ctx.strokeStyle = 'rgba(255,217,130,0.7)'; ctx.lineWidth = 1.6;
-      roundRect(W / 2 - tw / 2, H - 172, tw, 38, 19); ctx.stroke();
-      ctx.fillStyle = '#ffe9a8'; ctx.textAlign = 'center';
-      ctx.fillText(state.toast, W / 2, H - 147);
+      var toastY = promptH ? H - 52 - promptH / 2 - 34 : H - 52;
+      centrePill(state.toast, toastY, 16, 600, '#ffe9a8', 'rgba(255,217,130,0.65)');
       ctx.globalAlpha = 1;
     }
     if (state.bannerT > 0 && state.banner) {
+      // Below the compass, clear of both side panels, with a soft shadow.
       ctx.globalAlpha = Math.min(1, state.bannerT / 0.5);
-      ctx.font = '700 44px Georgia, serif'; ctx.textAlign = 'center';
-      ctx.fillStyle = 'rgba(40,24,4,0.85)';
-      ctx.fillText(state.banner, W / 2 + 2, 128 + 2);
+      ctx.font = font(700, 40, FONT_DISPLAY); ctx.textAlign = 'center';
+      ctx.fillStyle = 'rgba(30,18,2,0.75)';
+      ctx.fillText(state.banner, W / 2 + 2, 104 + 2);
       ctx.fillStyle = '#ffd166';
-      ctx.fillText(state.banner, W / 2, 128);
+      ctx.fillText(state.banner, W / 2, 104);
       ctx.globalAlpha = 1;
     }
   }
@@ -1942,14 +2045,14 @@
     ctx.restore();
     ctx.textAlign = 'left';
     ctx.fillStyle = '#ffd166';
-    ctx.font = '700 20px Georgia, serif';
+    ctx.font = font(700, 19, FONT_DISPLAY);
     ctx.fillText(d.npc.name + ' · ' + d.npc.role, x + 104, y + 36);
     ctx.fillStyle = '#fff6e0';
-    ctx.font = '500 19px system-ui, sans-serif';
-    wrapText(d.npc.lines[d.line], x + 104, y + 66, w - 132, 25);
+    ctx.font = font(500, 18);
+    wrapText((d.lines || d.npc.lines)[d.line], x + 104, y + 66, w - 132, 25);
     ctx.fillStyle = 'rgba(223,233,242,0.85)';
-    ctx.font = '600 14px system-ui, sans-serif'; ctx.textAlign = 'right';
-    ctx.fillText('E / click ▸  (' + (d.line + 1) + '/' + d.npc.lines.length + ')', x + w - 18, y + 104);
+    ctx.font = font(600, 13); ctx.textAlign = 'right';
+    ctx.fillText('E / click ▸  (' + (d.line + 1) + '/' + (d.lines || d.npc.lines).length + ')', x + w - 18, y + 104);
   }
   function drawTitle() {
     var grad = ctx.createLinearGradient(0, 0, W * 0.72, 0);
@@ -1960,23 +2063,25 @@
     ctx.textAlign = 'left';
     var x = 64, y = Math.max(96, H * 0.16);
     ctx.fillStyle = '#ffd166';
-    ctx.font = '700 17px system-ui, sans-serif';
-    ctx.fillText('A N   O P E N - W O R L D   I S L A N D   A D V E N T U R E', x, y);
+    ctx.font = font(700, 15);
+    if ('letterSpacing' in ctx) ctx.letterSpacing = '3.2px';
+    ctx.fillText('AN OPEN-WORLD ISLAND ADVENTURE', x, y);
+    if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
     ctx.fillStyle = '#fff6e0';
-    ctx.font = '700 86px Georgia, serif';
+    ctx.font = font(700, 86, FONT_DISPLAY);
     ctx.fillText('KALA', x, y + 84);
-    ctx.font = '700 64px Georgia, serif';
+    ctx.font = font(700, 64, FONT_DISPLAY);
     ctx.fillText('ARCHIPELAGO', x, y + 150);
     ctx.fillStyle = '#ffd166';
-    ctx.font = 'italic 600 27px Georgia, serif';
+    ctx.font = 'italic ' + font(600, 27, FONT_DISPLAY);
     ctx.fillText('— The Lantern Isles —', x + 4, y + 192);
     ctx.fillStyle = '#e8f0f6';
-    ctx.font = '500 19px system-ui, sans-serif';
+    ctx.font = font(500, 18);
     wrapText('A storm snuffed out the six beacons. Walk the shores, sail the straits, ' +
       'and relight the Lantern Isles — island by island, lantern by lantern.',
       x + 4, y + 232, 470, 27);
     var cy = y + 318;
-    ctx.font = '600 17px system-ui, sans-serif';
+    ctx.font = font(600, 16);
     ctx.fillStyle = '#ffe9a8';
     ['WASD / Arrows — walk & sail', 'E — talk, board the Skiff, relight beacons',
      'Shift — sprint      M — chart      H — help'].forEach(function (line) {
@@ -1985,12 +2090,12 @@
     var pulse = 0.72 + Math.sin(state.time * 3) * 0.28;
     ctx.globalAlpha = pulse;
     ctx.fillStyle = '#ffd166';
-    ctx.font = '700 25px Georgia, serif';
+    ctx.font = font(700, 24, FONT_DISPLAY);
     ctx.fillText(state.stage > 0 || state.shells > 0 ? '▶  Press Enter to continue your voyage' : '▶  Press Enter or click to set sail', x + 4, cy + 26);
     ctx.globalAlpha = 1;
     if (state.stage > 0 || state.shells > 0) {
       ctx.fillStyle = 'rgba(223,233,242,0.9)';
-      ctx.font = '600 16px system-ui, sans-serif';
+      ctx.font = font(600, 15);
       ctx.fillText('Beacons lit: ' + Object.keys(state.lit).length + '/6 · Glow shells: ' + state.shells +
         '/24 · Press N for a new voyage', x + 4, cy + 56);
     }
@@ -2006,7 +2111,7 @@
     ctx.strokeStyle = 'rgba(168,124,79,0.55)'; ctx.lineWidth = 1.6;
     roundRect(x + 12, y + 12, w - 24, h - 24, 12); ctx.stroke();
     ctx.fillStyle = '#5a4028'; ctx.textAlign = 'center';
-    ctx.font = '700 34px Georgia, serif';
+    ctx.font = font(700, 32, FONT_DISPLAY);
     ctx.fillText('Chart of the Lantern Isles', W / 2, y + 52);
     var mx = x + 44, my = y + 76, mw = w - 88, mh = h - 168;
     var sx = mw / L.WORLD.w, sy = mh / L.WORLD.h;
@@ -2024,7 +2129,7 @@
       ctx.beginPath(); ctx.moveTo(0, 0);
       ctx.lineTo(Math.cos(ca) * len, Math.sin(ca) * len); ctx.stroke();
     }
-    ctx.fillStyle = '#fff6e0'; ctx.font = '700 17px Georgia, serif';
+    ctx.fillStyle = '#fff6e0'; ctx.font = font(700, 16, FONT_DISPLAY);
     ctx.fillText('N', 0, -42);
     ctx.restore();
     ctx.save(); ctx.translate(mx, my); ctx.scale(sx, sy);
@@ -2047,11 +2152,9 @@
       [[-34, 6, 38, 13], [6, -6, 46, 16], [38, 8, 32, 12]].forEach(function (pu) {
         ctx.beginPath(); ctx.ellipse(fx + pu[0], fy + pu[1], pu[2], pu[3], 0, 0, 6.2832); ctx.fill();
       });
-      ctx.fillStyle = '#41627e'; ctx.font = '700 34px Georgia, serif'; ctx.textAlign = 'center';
-      ctx.fillText('?', fx, fy - 30);
     });
     // Landmark glyphs.
-    ctx.font = '20px system-ui, sans-serif';
+    ctx.font = font(400, 19);
     ctx.fillText('▲', mx + 950 * sx, my + 470 * sy);        // Cinderpeak
     ctx.fillText('♜', mx + 380 * sx, my + 1090 * sy);       // Gullspire
     ctx.fillText('⚓', mx + 900 * sx, my + 1850 * sy);       // Lanternwick
@@ -2081,7 +2184,7 @@
     });
     L.ISLANDS.forEach(function (isl) {
       var lx = mx + isl.cx * sx, ly = my + isl.cy * sy + isl.ry * sy * 0.62;
-      ctx.font = '700 17px Georgia, serif';
+      ctx.font = font(700, 16.5, FONT_DISPLAY);
       ctx.fillStyle = 'rgba(40,28,14,0.85)';
       ctx.fillText(isl.name, lx + 1, ly + 1);
       ctx.fillStyle = '#fff6e0';
@@ -2097,38 +2200,49 @@
     labelPill(px, py - 30, 'YOU', '#ffffff');
     ctx.restore();
     // Legend.
-    var ly2 = y + h - 52;
-    ctx.textAlign = 'left';
-    ctx.font = '600 16px system-ui, sans-serif'; ctx.fillStyle = '#5a4028';
-    ellipse(ctx, x + 70, ly2 - 5, 8, 8, '#ffd166');
-    ctx.fillStyle = '#5a4028'; ctx.fillText('Beacon lit', x + 86, ly2);
-    ellipse(ctx, x + 200, ly2 - 5, 8, 8, '#8d99a6');
-    ctx.fillStyle = '#5a4028'; ctx.fillText('Beacon dark', x + 216, ly2);
-    drawStar(x + 352, ly2 - 5, 11, 5, '#ffd166', '#a86e10');
-    ctx.fillStyle = '#5a4028'; ctx.fillText('Objective — ' + (state.stage < 8 ? L.QUESTS[state.stage].text : 'free-roam'), x + 372, ly2);
+    var ly2 = y + h - 40;
+    ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    ctx.font = font(600, 15); ctx.fillStyle = '#5a4028';
+    ellipse(ctx, x + 58, ly2, 7.5, 7.5, '#ffd166');
+    ctx.fillStyle = '#5a4028'; ctx.fillText('Beacon lit', x + 74, ly2);
+    ellipse(ctx, x + 196, ly2, 7.5, 7.5, '#8d99a6');
+    ctx.fillStyle = '#5a4028'; ctx.fillText('Beacon dark', x + 212, ly2);
+    drawStar(x + 352, ly2, 10, 4.6, '#ffd166', '#a86e10');
+    ctx.fillStyle = '#5a4028';
+    ctx.fillText('Objective: ' + (state.stage < 8 ? L.objectiveFor(state.stage).label : 'free-roam'), x + 370, ly2);
     ctx.textAlign = 'right';
-    ctx.fillText('M / Esc — close chart', x + w - 40, ly2);
+    ctx.fillText('Fog = not yet charted · M / Esc — close', x + w - 40, ly2);
+    ctx.textBaseline = 'alphabetic';
   }
   function drawPanelOverlay(title, lines, footer) {
     ctx.fillStyle = 'rgba(4,22,36,0.66)'; ctx.fillRect(0, 0, W, H);
-    var w = 620, h = 150 + lines.length * 34;
+    var w = Math.min(680, W - 60), lineH = 31;
+    var h = Math.min(H - 40, 138 + lines.length * lineH);
     var x = W / 2 - w / 2, y = H / 2 - h / 2;
-    panel(x, y, w, h, 0.95);
+    panel(x, y, w, h, 0.96);
     ctx.textAlign = 'center';
     ctx.fillStyle = '#ffd166';
-    ctx.font = '700 38px Georgia, serif';
-    ctx.fillText(title, W / 2, y + 62);
+    ctx.font = font(700, 34, FONT_DISPLAY);
+    ctx.fillText(title, W / 2, y + 56);
+    ctx.strokeStyle = 'rgba(255,217,130,0.28)'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(x + 36, y + 74); ctx.lineTo(x + w - 36, y + 74); ctx.stroke();
+    ctx.textAlign = 'left';
     ctx.fillStyle = '#fff6e0';
-    ctx.font = '500 19px system-ui, sans-serif';
-    lines.forEach(function (line, i) { ctx.fillText(line, W / 2, y + 112 + i * 34); });
+    ctx.font = font(500, 17);
+    lines.forEach(function (line, i) {
+      if (line) ctx.fillText(line, x + 40, y + 108 + i * lineH);
+    });
+    ctx.textAlign = 'center';
     ctx.fillStyle = 'rgba(223,233,242,0.9)';
-    ctx.font = '600 16px system-ui, sans-serif';
-    ctx.fillText(footer, W / 2, y + h - 26);
+    ctx.font = font(600, 14.5);
+    ctx.fillText(footer, W / 2, y + h - 24);
   }
   function draw() {
     drawWorld();
-    if (state.mode === 'title') { drawTitle(); drawMinimap(); return; }
-    drawHUD();
+    if (state.mode === 'title') { drawTitle(); return; }
+    var overlay = state.mode === 'map' || state.mode === 'journal' ||
+      state.mode === 'pause' || state.mode === 'help' || state.mode === 'win';
+    if (!overlay) drawHUD();
     if (state.mode === 'dialog') drawDialog();
     if (state.mode === 'journal') {
       var ach = L.achievementsFor({
@@ -2139,9 +2253,10 @@
         return (a.done ? '✦ ' : '○ ') + a.name + ' — ' + a.desc;
       });
       lines.push('');
-      lines.push('Upgrades: ' + L.UPGRADES.map(function (u) {
-        return u.icon + ' ' + u.name + (upJ[u.id] ? ' ✓' : ' (' + u.shells + ' shells)');
-      }).join('   '));
+      L.UPGRADES.forEach(function (u) {
+        lines.push(u.icon + '  ' + u.name + (upJ[u.id] ? ' — unlocked ✓'
+          : ' — at ' + u.shells + ' glow shells'));
+      });
       lines.push('Isles charted: ' + Object.keys(state.visited).length + '/7 · ' +
         'Beacons: ' + Object.keys(state.lit).length + '/6 · Shells: ' + state.shells + '/24');
       lines.push('Press F beside a lit beacon to ride its light onward.');
@@ -2211,8 +2326,16 @@
       player.x = 2720; player.y = 1935; player.dir = -1; player.face = -Math.PI / 2;
       camera.x = 2720; camera.y = 1845;
       banner('Beacon relit!  6 of 6');
-      state.dialog = { npc: NPCS[7], line: 0 };
+      state.dialog = { npc: NPCS[7], line: 0, lines: NPCS[7].linesAfter };
       burst(2720, 1750, '#ffd166', 40, 140);
+    } else if (name === 'journal' || name === 'help' || name === 'pause' || name === 'win') {
+      state.mode = name; state.stage = name === 'win' ? 8 : 4;
+      state.lit = { village: true, lighthouse: true, atoll: true };
+      if (name === 'win') state.lit = { village: true, lighthouse: true, atoll: true,
+        volcano: true, mangrove: true, ruins: true };
+      state.shells = 13; state.dayT = 0.2; state.playSeconds = 754;
+      state.visited = { village: true, lighthouse: true, atoll: true, turtle: true };
+      player.x = 900; player.y = 1960; camera.x = 962; camera.y = 1852;
     } else if (name === 'title') {
       state.mode = 'title'; state.dayT = 0.4;
       player.x = 900; player.y = 1960;

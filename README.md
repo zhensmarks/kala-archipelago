@@ -89,10 +89,10 @@ CDN or `url(` references).
 
 | File | Scene | Size |
 |---|---|---|
-| `screenshots/01-cover.jpg` | Golden-hour Lanternwick: character, Mara + Sella, bunting market, lit village lantern, compass, route + minimap + objective | 1280×720, 142,493 B |
-| `screenshots/02-boat.jpg` | Sailing the strait between Cinderpeak (black/red) and Verdant Crown (green): wake foam, sea turtle, route dots, compass | 1280×720, 130,167 B |
-| `screenshots/03-map.jpg` | Full chart: 7 named islands, discovery fog over uncharted isles, gold/grey beacons, dashed route, objective star, legend | 1280×720, 101,622 B |
-| `screenshots/04-beacon.jpg` | Night on Nocturne Isle: First Lantern relit (6 of 6 banner), Keeper dialog, lantern glow, stars | 1280×720, 128,397 B |
+| `screenshots/01-cover.jpg` | Golden-hour Lanternwick: character, Sella, bunting market, lit village lantern, compass, route + minimap + objective | 1280×720, 132,435 B |
+| `screenshots/02-boat.jpg` | Sailing the strait between Cinderpeak (black/red) and Verdant Crown (green): wake foam, sea turtle, route dots, compass | 1280×720, 120,639 B |
+| `screenshots/03-map.jpg` | Full chart: 7 named islands, discovery fog over uncharted isles, gold/grey beacons, dashed route, objective star, legend | 1280×720, 90,319 B |
+| `screenshots/04-beacon.jpg` | Night on Nocturne Isle: First Lantern relit (6 of 6 banner), Keeper dialog, lantern glow, stars | 1280×720, 117,779 B |
 
 Captured headlessly from the real game via staging parameters that set up
 camera/state without affecting normal play:
