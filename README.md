@@ -37,7 +37,7 @@ Ashen Beacon → light the Mother Mangrove on Verdant Crown → wake the First
 Lantern on Nocturne Isle → return to Mara. Beacons can also be lit out of
 order; the quest catches up. After the ending, free-roam continues.
 
-Features (v3): seven named islands with distinct palettes/landmarks
+Features: seven named islands with distinct palettes/landmarks
 (village + market with bunting, laundry and lantern posts, striped
 lighthouse with rotating beam, coral atoll + stone arch, volcano with lava
 pools and a smoke plume, giant mangrove, indigo star-pool isle, windmill
@@ -59,8 +59,14 @@ riding one is faster, fighting one slower; harbour cargo at every dock
 deliver for a harbour meal that restores health/stamina; destinations
 rotate); a camera that eases out at sea to frame both shores; elevation
 terraces with cliff/rim shading, sun-following shadows and sail
-reflections; fast travel between lit beacons (F); captain's journal with
-8 achievements (J); beacon light
+reflections; a veering wind that fills or fights the sail (read it from
+drifting leaves and the green compass arrow); dark beacons smoulder a
+smoke column readable across the strait; a field guide of 8 signature
+creatures, one per habitat — walk or sail up close and observe with E to
+stamp the journal; a lookout post on every island (telescope + wind
+pennant) that charts the island and stamps the journal; fast travel
+between lit beacons (F); captain's journal with 10 achievements, field
+guide checklist and lookout stamps (J); beacon light
 pillars and celebration fanfare; title/pause/help/win screens; autosave
 in `localStorage`; synthesized SFX with mute.
 
@@ -87,7 +93,7 @@ tests/
   logic.test.cjs    Node tests for the pure logic.
 ```
 
-Total game source ≈ 99.6 KB (under the 160 KiB dossier cap); `game/` is
+Total game source = 163,551 bytes (under the 163,840-byte / 160 KiB dossier cap); `game/` is
 4 files, far under the 993-file / 48 MiB limits. No script, image, sound or
 font is loaded from outside `game/` (verified by grep: no `http(s)://`,
 CDN or `url(` references).
@@ -96,10 +102,10 @@ CDN or `url(` references).
 
 | File | Scene | Size |
 |---|---|---|
-| `screenshots/01-cover.jpg` | Golden-hour Lanternwick dock: character at the cargo crates, moored Skiff, lit village lantern + market, open water, compass, route + minimap + objective, cargo prompt | 1280×720, 136,029 B |
-| `screenshots/02-boat.jpg` | Riding the Mangrove Current between Tideglass Atoll and Verdant Crown: cargo crate on deck, delivery crates + route dots at the dock, chevron current, cargo tracker row | 1280×720, 139,507 B |
-| `screenshots/03-map.jpg` | Full chart: 7 named islands, discovery fog, gold/grey beacons, dashed route via docks, current chevrons, cargo marker, objective star, legend | 1280×720, 88,560 B |
-| `screenshots/04-beacon.jpg` | Night on Nocturne Isle: First Lantern relit (6 of 6 banner), Keeper dialog, lantern glow, stars | 1280×720, 114,137 B |
+| `screenshots/01-cover.jpg` | Golden-hour Lanternwick dock: character at the cargo crates, moored Skiff, lit village lantern + market, open water, compass, route + minimap + objective, cargo prompt | 1280×720, 148,204 B |
+| `screenshots/02-boat.jpg` | Riding the Mangrove Current between Tideglass Atoll and Verdant Crown: cargo crate on deck, delivery crates + route dots at the dock, chevron current, cargo tracker row | 1280×720, 152,429 B |
+| `screenshots/03-map.jpg` | Full chart: 7 named islands, discovery fog, gold/grey beacons, dashed route via docks, current chevrons, cargo marker, objective star, legend | 1280×720, 94,842 B |
+| `screenshots/04-beacon.jpg` | Night on Nocturne Isle: First Lantern relit (6 of 6 banner), Keeper dialog, lantern glow, stars | 1280×720, 123,812 B |
 
 Captured headlessly from the real game via staging parameters that set up
 camera/state without affecting normal play:
@@ -107,46 +113,30 @@ camera/state without affecting normal play:
 
 ## Tests (all run, all passing)
 
-- `node tests/logic.test.cjs` — 15 tests: beacons on land, docks sailable,
+- `node tests/logic.test.cjs` — 22 tests: beacons on land, docks sailable,
   islands disjoint, quest chain order/completion, route waypoints via
   docks, stamina, day-night, seeded RNG, save round-trip, shell sampling,
   shell upgrades at 6/12/18, fast-travel hops, journal achievements,
-  visited-island save round-trip.
-- In-browser self-test `game/index.html?test=1` — 12 PASS: dialog with
+  visited-island save round-trip, strait currents, cargo rotation,
+  field-guide habitats, lookouts on land, wind boost, sightings/lookout
+  save round-trip.
+- In-browser self-test `game/index.html?test=1` — 19 PASS: dialog with
   Mara, quest advance, all six beacons lit via interact, board/step
   ashore, walking collision stays on land, win screen, fast travel,
-  upgrades active, discovery tracking, save persistence.
+  cargo load/deliver, current drift, upgrades active, discovery
+  tracking, creature observation, lookout charting, wind boost, save
+  persistence.
   Verified headless from `file://`; no console errors.
 - Build determinism: `MAKEFUN_OUTPUT_DIR=/tmp/out1 node main.ts` and again
   to `/tmp/out2` → `diff -r` clean (byte-identical), `dossier.json` parses.
 
-## Submission status — what is NOT done yet
+## Submission status
 
-Nothing has been submitted, no login was used, and no credentials or backup
-files were touched. Remaining before a v1 submission:
-
-1. **Kit not yet vendored.** Downloading the public kit
-   (`https://make.fun/c/best-open-world-game-20261224-0000/kit`) failed from
-   the build environment, so `vendor/makefun-game.ts` is **absent** and was
-   not fabricated. `main.ts` therefore generates `dossier.json` locally
-   (deterministic, valid JSON) and prints a warning. Once the kit is
-   available: copy `vendor/makefun-game.ts` in **unmodified**, read
-   `RULES.txt`, and adjust the single marked `KIT-CALL` site in `main.ts`
-   to the kit's exact `buildDossier` signature (also check whether the kit
-   wants `serve.ts` / `shots.json` from the starter, and whether its
-   `package.json` should replace the one here).
-2. **Repo vs source bundle — decision pending (Dex + abeng).** This folder
-   is ready to become either. Note for the source-bundle path: the kit's
-   init/anchor step is supposed to run in a fresh repo *before* game code
-   is written; this code was written first, so confirm with the kit rules
-   whether the anchor can be applied now or whether the public GitHub repo
-   path (created after the bounty opened on 24 Dec) is the safer route.
-   No GitHub repo has been created.
-3. **Agent-session transcript** must accompany the submission (handled by
-   Dex/abeng; this build session started after the bounty opened).
-4. Final entry approval by abeng before submitting. A first submission
-   before the 25 Dec 19:00 WIB blind round is the target; improvements can
-   follow in later submissions (max 10/day UTC, 20 total, last one counts).
+Submitted to the bounty from this repo (public, created after the bounty
+opened; `.makefun/owner.json` names the entrant wallet; kit vendored
+unmodified in `vendor/`). Design references (human-made games only) and
+the lessons taken from them are recorded in `REFERENCES.md` — mechanics
+and composition lessons only; no names, art, text or code copied.
 
 ## Credits
 

@@ -1,7 +1,4 @@
 // KALA ARCHIPELAGO — The Lantern Isles
-// Original open-world island adventure. Canvas 2D, no dependencies, no
-// network, no external assets: everything is drawn with code.
-// Walk the islands, sail between them, re-light the six beacons.
 (function () {
   'use strict';
   var L = window.KalaLogic;
@@ -29,7 +26,8 @@
     time: 0, playSeconds: 0, toast: '', toastT: 0,
     banner: '', bannerT: 0, dialog: null, hurtT: 0, won: false,
     clickTarget: null, muted: false, visited: { village: true },
-    hopT: 0, shakeT: 0, cargo: null, deliveries: 0, currentId: ''
+    hopT: 0, shakeT: 0, cargo: null, deliveries: 0, currentId: '',
+    seen: {}, lookouts: {}
   };
   var player = { x: 900, y: 1960, vx: 0, vy: 0, dir: 1, face: -Math.PI / 2, walk: 0, moving: false, inBoat: null, speed: 0 };
   var camera = { x: player.x, y: player.y, zoom: 1 }; // zoom eases out at sea
@@ -57,8 +55,14 @@
     LANTERNS.push([dp.x - Math.cos(isl.dockAngle) * 60, dp.y - Math.sin(isl.dockAngle) * 60]);
   });
 
+  var critters = [ { id: 'crab', x: 2070, y: 1260, hx: 2070, hy: 1260, ph: 0 }, 
+  { id: 'kid', x: 760, y: 520, hx: 760, hy: 520, ph: 2 }, 
+  { id: 'frog', x: 2470, y: 650, hx: 2470, hy: 650, ph: 4 }, 
+  { id: 'moth', x: 900, y: 1660, hx: 900, hy: 1660, ph: 1 } ]; function creatureSpot(id) { 
+  if (id === 'gull') return birds[0]; if (id === 'turtle') return turtles[0]; 
+  if (id === 'jelly') return jellies[0]; if (id === 'butterfly') return butterflies[0]; 
+  for (var i = 0; i < critters.length; i++) if (critters[i].id === id) return critters[i]; return null; } 
   // ------------------------------------------------- world population
-  // Houses: [x, y, w, roofColour, wallColour] — village cluster + island huts.
   var HOUSES = [
     [700, 1700, 86, '#b5533c', '#f3e2c2'], [1085, 1690, 92, '#2e7d74', '#f6ead0'],
     [655, 1925, 80, '#c98a2d', '#f3e2c2'], [1120, 1945, 88, '#7a4a8c', '#efe3cc'],
@@ -104,14 +108,12 @@
               'Sail back to Mara in Lanternwick, Keeper of the Isles.'] }
   ];
   NPCS.forEach(function (n, i) { n.hx = n.x; n.hy = n.y; n.ph = i * 1.7; n.walk = 0; });
-  // One sailboat moored at every island dock, so you can never be stranded.
   var boats = L.ISLANDS.map(function (isl) {
     var p = L.boatPoint(isl);
     return { x: p.x, y: p.y, a: isl.dockAngle + Math.PI / 2, island: isl.id, vx: 0, vy: 0 };
   });
   // A fisher boat sailing a loop between the village and the atoll.
   var npcBoat = { t: 0.25, x: 1500, y: 1500, a: 0 };
-  // Lava pools on Emberfall (hazard), jellyfish in the channels (slow boats).
   var LAVA = [[1030, 560, 46], [1120, 700, 38], [900, 660, 34], [1250, 560, 30]];
   var jellies = [];
   (function () {
@@ -134,7 +136,6 @@
       if (ok) shells.push({ x: x, y: y, id: shells.length, ph: r() * 6.28 });
     }
   })();
-  // Trees and rocks, seeded per island, kept clear of buildings and beacons.
   var trees = [], rocks = [], flowers = [];
   (function () {
     L.ISLANDS.forEach(function (isl) {
@@ -201,7 +202,8 @@
         x: player.x, y: player.y, stage: state.stage, shells: state.shells,
         taken: Object.keys(state.taken).map(Number), lit: Object.keys(state.lit),
         visited: Object.keys(state.visited), hp: state.hp, playSeconds: state.playSeconds,
-        deliveries: state.deliveries, cargo: state.cargo
+        deliveries: state.deliveries, cargo: state.cargo,
+        seen: Object.keys(state.seen), lookouts: Object.keys(state.lookouts)
       }));
     } catch (e) { /* storage may be unavailable */ }
   }
@@ -216,6 +218,8 @@
       state.visited = { village: true };
       (s.visited || []).forEach(function (id) { state.visited[id] = true; });
       state.deliveries = s.deliveries || 0; state.cargo = s.cargo || null;
+      state.seen = {}; (s.seen || []).forEach(function (id) { state.seen[id] = true; });
+      state.lookouts = {}; (s.lookouts || []).forEach(function (id) { state.lookouts[id] = true; });
       if (state.stage >= 8) state.won = true;
       return true;
     } catch (e) { return false; }
@@ -225,6 +229,7 @@
     state.stage = 0; state.shells = 0; state.taken = {}; state.lit = {}; state.hp = 100;
     state.stamina = 100; state.playSeconds = 0; state.won = false; state.dayT = 0.16;
     state.visited = { village: true }; state.cargo = null; state.deliveries = 0; state.currentId = '';
+    state.seen = {}; state.lookouts = {};
     boats.forEach(function (b, i) { var p = L.boatPoint(L.ISLANDS[i]); b.x = p.x; b.y = p.y; });
     save();
   }
@@ -293,8 +298,15 @@
   }
 
   // --------------------------------------------------------- interaction
+  function nearestCreature(maxD) { var best = null, bestD = maxD; L.WILDLIFE.forEach(function (w) { 
+  if (state.seen[w.id]) return; var spot = creatureSpot(w.id); if (!spot) return; 
+  var d = L.dist(player.x, player.y, spot.x, spot.y); 
+  if (d < bestD) { bestD = d; best = { kind: 'observe', creature: w, spot: spot, 
+  label: 'Observe the ' + w.name }; } }); return best; } 
   function nearestInteractable() {
     if (player.inBoat) {
+      var sea = nearestCreature(130);
+      if (sea) return sea;
       // Can we step ashore?
       for (var a = 0; a < 16; a++) {
         var ang = a / 16 * 6.28;
@@ -324,8 +336,6 @@
     L.ISLANDS.forEach(function (isl) {
       var cp = L.cargoPoint(isl);
       var d = L.dist(player.x, player.y, cp.x, cp.y);
-      // Crates yield to the Skiff: standing on the dock boards the boat;
-      // step right up to the crates to load or deliver cargo.
       if (d >= 88 || d >= bestD - 18) return;
       if (state.cargo && state.cargo.to === isl.id) {
         bestD = d;
@@ -339,6 +349,19 @@
                         L.islandById(offer.to).name.split(' · ')[0] };
       }
     });
+    L.LOOKOUTS.forEach(function (lo) {
+      var d = L.dist(player.x, player.y, lo.x, lo.y);
+      if (d < 86 && d < bestD) {
+        bestD = d;
+        best = { kind: 'lookout', lookout: lo,
+          label: state.lookouts[lo.island] ? 'Look out over ' + L.islandById(lo.island).name.split(' · ')[0]
+                                           : 'Climb the lookout' };
+      }
+    });
+    var critter = nearestCreature(105);
+    if (critter && (!best || L.dist(player.x, player.y, critter.spot.x, critter.spot.y) < bestD - 6)) {
+      best = critter;
+    }
     return best;
   }
   function interact() {
@@ -366,6 +389,16 @@
       banner('Cargo delivered!');
       toast(goods + ' delivered — the harbour feeds you. Deliveries: ' +
             state.deliveries + (state.deliveries === 3 ? ' · Harbour Runner!' : ''));
+    } else if (it.kind === 'observe') { state.seen[it.creature.id] = true; 
+    var nSeen = L.sightingCount(Object.keys(state.seen)); 
+    burst(it.spot.x, it.spot.y - 18, '#c9f2c0', 26, 95); chime([880, 1174]); banner(it.creature.name); 
+    toast('Field guide: ' + it.creature.name + ' of ' + it.creature.habitat + 
+    ' — ' + nSeen + ' of 8 observed' + (nSeen === 4 ? ' · Field Naturalist!' : '')); 
+    } else if (it.kind === 'lookout') { var isl = L.islandById(it.lookout.island), first = !state.lookouts[isl.id]; 
+    state.lookouts[isl.id] = true; state.visited[isl.id] = true; state.hopT = 0.45; 
+    burst(it.lookout.x, it.lookout.y - 60, '#ffe9a8', 24, 90); chime([659, 880, 1046]); banner(isl.name); 
+    toast(first ? 'Charted from the lookout — ' + Object.keys(state.lookouts).length + 
+    ' of 7 lookouts · ' + isl.landmark + ' in view' : isl.landmark + ' — the whole strait in view.'); 
     } else if (it.kind === 'beacon') lightBeacon(it.beacon, it.index);
     else if (it.kind === 'beacon-lit') {
       var nxt = L.nextLitBeacon(Object.keys(state.lit), it.beacon.id);
@@ -374,7 +407,6 @@
     }
     save();
   }
-  // Ride a lit beacon's light to the next lit beacon (F near a beacon).
   function fastTravel() {
     if (player.inBoat) { toast('Step ashore first — beacon light carries walkers.'); return; }
     var here = null;
@@ -416,8 +448,6 @@
     if (state.stage !== before) {
       toast(state.stage >= 7 ? 'All six beacons burn! Return to Mara.' : 'New objective: ' + L.QUESTS[state.stage].text);
     } else {
-      // Lit out of order is allowed — the world is open. The quest catches
-      // up when its turn comes, because the beacon already burns.
       toast(beacon.name + ' lit early — the isles notice.');
     }
     save();
@@ -521,6 +551,20 @@
       bf.x = bf.hx + Math.sin(state.time * 0.7 + bf.ph) * 52;
       bf.y = bf.hy + Math.cos(state.time * 0.9 + bf.ph * 2) * 34 - 14;
     });
+    // Field-guide critters amble around their homes.
+    critters.forEach(function (c) {
+      var t = state.time * 0.35 + c.ph;
+      c.x = c.hx + Math.sin(t) * (c.id === 'moth' ? 34 : 46);
+      c.y = c.hy + Math.cos(t * 1.6) * (c.id === 'moth' ? 22 : 16);
+    });
+    // Leaves on the wind: the breeze made visible, everywhere.
+    if (rngAmbient() < 0.5 && particles.length < 320) {
+      var wnd = L.windAt(state.time);
+      particles.push({ kind: 'leaf',
+        x: camera.x + (rngAmbient() - 0.5) * 1500 - wnd.x * 500,
+        y: camera.y + (rngAmbient() - 0.5) * 950 - wnd.y * 320,
+        vx: wnd.x * 95, vy: wnd.y * 95, ph: rngAmbient() * 6.28, t: 0, life: 5 });
+    }
     // Cinderpeak breathes a slow smoke plume.
     if (rngAmbient() < 0.3 && particles.length < 300) {
       particles.push({ kind: 'smoke', x: 950 + (rngAmbient() - 0.5) * 36, y: 428,
@@ -535,6 +579,7 @@
       if (p.kind === 'wake') { p.r += 26 * dt; }
       if (p.kind === 'mote') { p.x += Math.sin(state.time + p.ph) * 8 * dt; p.y -= 6 * dt; }
       if (p.kind === 'smoke') { p.x += p.vx * dt; p.y += p.vy * dt; p.r += 13 * dt; }
+      if (p.kind === 'leaf') { p.x += p.vx * dt; p.y += p.vy * dt + Math.sin(state.time * 3 + p.ph) * 14 * dt; }
       return p.t < p.life;
     });
     if (state.mode !== 'play') { updateCamera(dt); return; }
@@ -564,8 +609,6 @@
     var up = L.upgradesFor(state.shells);
     var speed = player.inBoat ? 235 * up.boatSpeed : (sprint ? 285 * up.sprintSpeed : 178);
     if (player.inBoat && state.weather === 'rain') speed *= 1.18; // squall wind fills the sail
-    // Strait currents: the ribbon really carries the Skiff. Riding with
-    // it is faster, sailing against it slower, and even idle you drift.
     var current = player.inBoat ? L.currentAt(player.x, player.y) : null;
     if (current && current.id !== state.currentId) {
       toast('The ' + current.name + ' takes the Skiff — ride it!');
@@ -573,6 +616,9 @@
     state.currentId = current ? current.id : '';
     if (current && player.moving) {
       speed *= 1 + (iv.x * current.ux + iv.y * current.uy) * 0.3;
+    }
+    if (player.inBoat && player.moving) {
+      speed *= L.windBoost(L.windAt(state.time), iv.x, iv.y);
     }
     if (player.inBoat) {
       jellies.forEach(function (j) {
@@ -653,8 +699,6 @@
   function shortAngle(a) { while (a > Math.PI) a -= 6.2832; while (a < -Math.PI) a += 6.2832; return a; }
   function updateCamera(dt) {
     if (SCENE) return; // staging shots keep their composed framing
-    // The camera frames the distance: it eases out at sea so both shores
-    // of a strait stay in view, and settles close again on foot.
     var zoomTarget = state.mode === 'title' ? 0.92 : (player.inBoat ? 0.8 : 1);
     camera.zoom += (zoomTarget - camera.zoom) * (1 - Math.exp(-dt * 2.2));
     var viewW = W / camera.zoom, viewH = H / camera.zoom;
@@ -865,9 +909,6 @@
       var g = c.createRadialGradient(isl.cx - isl.rx * 0.3, isl.cy - isl.ry * 0.35, 40, isl.cx, isl.cy, isl.rx);
       g.addColorStop(0, pal.patch); g.addColorStop(0.55, pal.grass); g.addColorStop(1, pal.grass2);
       blobPath(c, isl, 0.985); c.fillStyle = g; c.fill();
-      // Elevation: contour terraces rising to the island heart, a dark
-      // cliff band on the south shore and a sunlit rim to the north —
-      // the islands read as land with height, not flat blobs.
       [0.88, 0.74, 0.6].forEach(function (sc2, ci2) {
         c.save(); c.translate(0, 7);
         blobPath(c, isl, sc2);
@@ -899,7 +940,6 @@
         c.fillStyle = rr() < 0.5 ? 'rgba(255,255,255,0.10)' : 'rgba(0,0,0,0.10)';
         c.fillRect(sx, sy, 3 + rr() * 5, 2 + rr() * 3);
       }
-      // Grass tufts: three-blade strokes, denser away from the shore.
       c.lineCap = 'round';
       for (var gI = 0; gI < 520; gI++) {
         var gx2 = isl.cx + (rr() * 2 - 1) * isl.rx * 0.94;
@@ -932,7 +972,6 @@
         c.fillStyle = rr() < 0.6 ? 'rgba(160,120,70,0.5)' : 'rgba(255,255,255,0.75)';
         c.fillRect(bp.x, bp.y, 2.6, 2);
       }
-      // Sandy path: dock -> beacon (or plaza), so routes read on the ground.
       var dock = L.dockPoint(isl);
       var beacon = null;
       L.BEACONS.forEach(function (b) { if (b.island === isl.id) beacon = b; });
@@ -1025,7 +1064,6 @@
       c.strokeStyle = '#7d5a36'; c.strokeRect(d0.x + px * 26 - 11, d0.y + py * 26 - 11, 22, 22);
       c.fillStyle = '#c49a63'; c.fillRect(d0.x + px * 26 - 4, d0.y + py * 26 - 24, 17, 17);
     });
-    // Rocks, flowers, houses, stalls, trees (painter order by y where it matters).
     rocks.forEach(function (rk) {
       ellipse(c, rk.x + 4, rk.y + 5, 17 * rk.s, 8 * rk.s, 'rgba(20,50,70,0.30)');
       ellipse(c, rk.x, rk.y, 16 * rk.s, 12 * rk.s, '#8d99a6');
@@ -1086,7 +1124,6 @@
     return s.x > -m && s.x < W + m && s.y > -m && s.y < H + m;
   }
   // One sun for the whole world: shadows lean away from it, long at
-  // dawn/dusk, short at noon, soft and short under the moon.
   function sunShadow() {
     var elev = L.sunElevation(state.dayT);
     var az = state.dayT * Math.PI * 2; // sun travels east -> west
@@ -1097,7 +1134,6 @@
   function drawBoatShape(x, y, angle, sailColour, withSailor, hasCargo) {
     var s = toScreen(x, y);
     var bobY = Math.sin(state.time * 1.9 + x * 0.013) * 2.4;
-    // Water reflection: the sail shimmers upside-down under the hull.
     ctx.save(); ctx.translate(s.x, s.y + bobY + 16); ctx.scale(1.18, -0.62);
     ctx.globalAlpha = 0.16 + L.darkness(state.dayT) * 0.14;
     ctx.fillStyle = sailColour;
@@ -1292,7 +1328,6 @@
         ctx.closePath(); ctx.fill();
       });
     } else if (b.kind === 'tower') {
-      // Mother Mangrove: great trunk, roots, canopy, hanging lanterns.
       ctx.strokeStyle = '#4a3a2a'; ctx.lineCap = 'round';
       for (var ri = -3; ri <= 3; ri++) {
         ctx.lineWidth = 7;
@@ -1388,18 +1423,24 @@
         ellipse(ctx, s.x + Math.cos(oa) * 34, s.y - 78 + Math.sin(oa * 1.7) * 26,
           2.6, 2.6, 'rgba(255,240,190,0.9)');
       }
+    } else {
+      // A dark beacon smoulders: a thin smoke column readable from
+      var wnd2 = L.windAt(state.time);
+      for (var pi = 0; pi < 6; pi++) {
+        var pt = (state.time * 0.14 + pi / 6 + b.x * 0.001) % 1;
+        ctx.globalAlpha = 0.34 * (1 - pt);
+        ellipse(ctx, s.x + wnd2.x * pt * 130 + Math.sin(pt * 9 + b.y) * 7,
+          s.y - 92 - pt * 215, 9 + pt * 24, (9 + pt * 24) * 0.66, '#5a6675');
+      }
+      ctx.globalAlpha = 1;
     }
   }
   // Typography: one display serif for titles, one clean UI sans for
-  // everything read at a glance. System fonts only (offline, no downloads).
   var FONT_DISPLAY = 'Georgia, "Iowan Old Style", "Times New Roman", serif';
   var FONT_UI = 'system-ui, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif';
   function font(weight, size, family) {
     return weight + ' ' + size + 'px ' + (family || FONT_UI);
   }
-  // World labels queue up and are placed by priority at the end of the
-  // frame; a label that would overlap a kept label is dropped, so names
-  // never stack on each other or on the character.
   var labelQueue = [];
   function queueLabel(x, y, text, colour, prio, small) {
     labelQueue.push({ x: x, y: y, text: text, colour: colour, prio: prio, small: !!small });
@@ -1423,7 +1464,6 @@
     var items = labelQueue; labelQueue = [];
     items.sort(function (a, b) { return b.prio - a.prio; });
     // HUD panels are keep-out zones: a world label never hides under
-    // the quest tracker, compass or minimap.
     var kept = [
       { x: 8, y: 8, w: 400, h: 216 },
       { x: W / 2 - 168, y: 8, w: 336, h: 52 },
@@ -1522,8 +1562,6 @@
     ctx.fillStyle = fill; ctx.fill();
     ctx.strokeStyle = stroke; ctx.lineWidth = 1.8; ctx.stroke();
   }
-  // Strait currents as animated chevron ribbons: the same ribbons the
-  // logic pushes the Skiff with, so what you see is what carries you.
   function drawCurrents() {
     L.CURRENTS.forEach(function (cur) {
       var dx = cur.x2 - cur.x1, dy = cur.y2 - cur.y1;
@@ -1547,7 +1585,6 @@
       }
     });
   }
-  // A sun/moon glitter path shimmering on open water toward the light.
   function drawWaterGlitter() {
     var sun = L.sunElevation(state.dayT);
     var warm = Math.abs(sun) < 0.45; // golden hour / dusk
@@ -1628,6 +1665,55 @@
     ctx.restore();
     if (L.dist(player.x, player.y, 1800, 2105) < 320) queueLabel(s.x, s.y - 178, 'Mistral Windmill', '#fff3d6', 20);
   }
+  function drawLookouts() { L.LOOKOUTS.forEach(function (lo) { if (!onScreen(lo.x, lo.y, 120)) return; 
+  var s = toScreen(lo.x, lo.y), done = !!state.lookouts[lo.island]; ctx.save(); ctx.translate(s.x, s.y); 
+  ellipse(ctx, 3, 8, 30, 9, 'rgba(30,35,45,0.22)'); 
+  ctx.strokeStyle = '#6d4a2f'; ctx.lineWidth = 5; ctx.lineCap = 'round'; 
+  [[-16, 6, -11, -34], [16, 6, 11, -34], [0, 8, 0, -34]].forEach(function (g) { 
+  ctx.beginPath(); ctx.moveTo(g[0], g[1]); ctx.lineTo(g[2], g[3]); ctx.stroke(); }); 
+  ctx.fillStyle = '#8a623d'; ctx.fillRect(-24, -42, 48, 9); 
+  ctx.fillStyle = '#a87c4f'; ctx.fillRect(-24, -42, 48, 3); ctx.strokeStyle = '#4a3a2a'; ctx.lineWidth = 3; 
+  ctx.beginPath(); ctx.moveTo(20, -42); ctx.lineTo(20, -84); ctx.stroke(); var wnd = L.windAt(state.time); 
+  ctx.fillStyle = done ? '#ffd166' : '#e8e3d5'; ctx.beginPath(); ctx.moveTo(20, -84); 
+  ctx.lineTo(20 + wnd.x * 26, -78 + wnd.y * 10 + Math.sin(state.time * 6 + lo.x) * 3); 
+  ctx.lineTo(20, -70); ctx.closePath(); ctx.fill(); ctx.save(); ctx.translate(-6, -50); ctx.rotate(-0.5); 
+  ctx.fillStyle = '#33526e'; ctx.fillRect(-4, -4, 30, 8); 
+  ctx.fillStyle = '#e8c95a'; ctx.fillRect(22, -5, 6, 10); ctx.restore(); ctx.restore(); 
+  if (L.dist(player.x, player.y, lo.x, lo.y) < 300) 
+  queueLabel(s.x, s.y - 104, done ? 'Lookout \u2726' : 'Lookout', '#fff3d6', 34, true); }); } 
+  function drawCritters() { critters.forEach(function (c) { if (!onScreen(c.x, c.y, 80)) return; 
+  var s = toScreen(c.x, c.y), hop = Math.abs(Math.sin(state.time * 3 + c.ph)); ctx.save(); 
+  ctx.translate(s.x, s.y - (c.id === 'frog' ? hop * 9 : c.id === 'moth' ? 26 + hop * 8 : 0)); 
+  if (c.id === 'crab') { ellipse(ctx, 0, 4, 17, 5, 'rgba(30,35,45,0.2)'); 
+  ellipse(ctx, 0, 0, 15, 9, '#e8542e'); ellipse(ctx, 0, -3, 10, 6, '#f06a2e'); [-1, 1].forEach(function (g) { 
+  ellipse(ctx, g * 19, -6 - hop * 3, 7, 6, '#e8542e'); ctx.strokeStyle = '#c73e1d'; ctx.lineWidth = 2.6; 
+  for (var i = 0; i < 3; i++) { ctx.beginPath(); ctx.moveTo(g * 12, 3 + i * 3); 
+  ctx.lineTo(g * (22 + i * 3), 9 + i * 3); ctx.stroke(); } ellipse(ctx, g * 5, -11, 2.6, 2.6, '#fff6e0'); 
+  ellipse(ctx, g * 5, -11, 1.3, 1.3, '#24384c'); }); } else if (c.id === 'kid') { 
+  ellipse(ctx, 0, 12, 18, 5, 'rgba(30,35,45,0.22)'); 
+  ellipse(ctx, 0, 0, 17, 11, '#f3e2c2'); ellipse(ctx, 15, -9, 8, 7, '#f6ead0'); 
+  ctx.strokeStyle = '#8a623d'; ctx.lineWidth = 2.6; 
+  ctx.beginPath(); ctx.arc(11, -16, 6, 3.4, 5.6); ctx.stroke(); ellipse(ctx, 18, -10, 1.6, 1.6, '#24384c'); 
+  ctx.strokeStyle = '#d9c9a8'; ctx.lineWidth = 4; [-11, 11].forEach(function (lx) { 
+  ctx.beginPath(); ctx.moveTo(lx, 8); ctx.lineTo(lx, 19); ctx.stroke(); }); 
+  ellipse(ctx, -18, -4 + hop * 3, 5, 4, '#f6ead0'); } else if (c.id === 'frog') { 
+  ellipse(ctx, 0, 8, 15, 4.5, 'rgba(30,35,45,0.2)'); 
+  ellipse(ctx, 0, 0, 14, 9, '#35a862'); ellipse(ctx, 0, 3, 9, 5.5, '#cfe3a8'); [-7, 7].forEach(function (ox) { 
+  ellipse(ctx, ox, -9, 4.4, 4.4, '#35a862'); ellipse(ctx, ox, -10, 2.2, 2.2, '#fff6e0'); 
+  ellipse(ctx, ox, -10, 1.1, 1.1, '#24384c'); }); } else { 
+  var flap = Math.abs(Math.sin(state.time * 16 + c.ph)) * 0.8 + 0.2; glowAt(0, 0, 26, 'rgba(255,220,130,0.4)'); 
+  ctx.fillStyle = '#c9b8ff'; [-1, 1].forEach(function (g) { ctx.beginPath(); 
+  ctx.ellipse(g * 7 * flap, -2, 8 * flap + 1, 5.5, g * 0.5, 0, 6.2832); ctx.fill(); }); 
+  ellipse(ctx, 0, 0, 2.4, 6, '#4a3a7d'); } ctx.restore(); }); L.WILDLIFE.forEach(function (w) { 
+  if (state.seen[w.id]) return; var spot = creatureSpot(w.id); 
+  if (!spot || !onScreen(spot.x, spot.y, 90)) return; 
+  if (L.dist(player.x, player.y, spot.x, spot.y) > 460) return; 
+  var s = toScreen(spot.x, spot.y), rr = 26 + Math.sin(state.time * 3) * 4; 
+  ctx.strokeStyle = 'rgba(255,233,168,0.85)'; ctx.lineWidth = 2.4; 
+  ctx.setLineDash([6, 6]); ctx.lineDashOffset = -state.time * 18; 
+  ctx.beginPath(); ctx.ellipse(s.x, s.y - 6, rr, rr * 0.55, 0, 0, 6.2832); ctx.stroke(); ctx.setLineDash([]); 
+  ctx.fillStyle = '#ffe9a8'; ctx.font = font(700, 20, FONT_DISPLAY); ctx.textAlign = 'center'; 
+  ctx.fillText('?', s.x, s.y - 44 + Math.sin(state.time * 3) * 3); }); } 
   function drawWorld() {
     // Terrain slice.
     var viewW = W / camera.zoom, viewH = H / camera.zoom;
@@ -1820,6 +1906,8 @@
     if (onScreen(npcBoat.x, npcBoat.y, 140)) drawBoatShape(npcBoat.x, npcBoat.y, npcBoat.a, '#ffe3c2', true);
     L.BEACONS.forEach(function (b) { if (onScreen(b.x, b.y, 260)) drawBeacon(b); });
     drawWindmill();
+    drawLookouts();
+    drawCritters();
     // NPCs with name labels when near.
     var nearestNpc = null, nearestNpcD = Infinity;
     NPCS.forEach(function (n) {
@@ -1871,6 +1959,10 @@
         ellipse(ctx, s.x, s.y, p.r, p.r * 0.72, '#cfd6dd');
         ellipse(ctx, s.x - p.r * 0.4, s.y - p.r * 0.3, p.r * 0.6, p.r * 0.45, '#e8edf2');
         ctx.globalAlpha = 1;
+      } else if (p.kind === 'leaf') {
+        ctx.globalAlpha = 0.55 * fade;
+        ctx.save(); ctx.translate(s.x, s.y); ctx.rotate(state.time * 2 + p.ph);
+        ellipse(ctx, 0, 0, 5, 2.4, '#b8d97a'); ctx.restore(); ctx.globalAlpha = 1;
       } else if (p.kind === 'mote') {
         var dark = L.darkness(state.dayT);
         ctx.globalAlpha = (0.25 + dark) * fade * (0.6 + 0.4 * Math.sin(state.time * 4 + p.ph));
@@ -1982,9 +2074,6 @@
     return yy;
   }
   // One calm quest panel: chapter, objective, then a single aligned
-  // progress grid. The day phase lives in the eyebrow row; there is no
-  // separate clock pill. Beacon pips are the progress — no duplicate
-  // counter saying the same thing twice.
   function dayPhase() {
     var phase = state.dayT < 0.06 || state.dayT > 0.94 ? 'Dawn'
       : state.dayT < 0.4 ? 'Day' : state.dayT < 0.58 ? 'Dusk' : 'Night';
@@ -2041,7 +2130,6 @@
     ctx.textAlign = 'right';
     ctx.fillStyle = '#ffe9a8';
     ctx.fillText('Shells ' + state.shells + '/24', x + w - pad, gy + 18);
-    // Row 2: upgrades owned (or the next one, truthfully), isles right.
     var up = L.upgradesFor(state.shells);
     var shortName = { sails: 'Sails', lantern: 'Lantern', boots: 'Boots' };
     var owned = L.UPGRADES.filter(function (u) { return up[u.id]; })
@@ -2053,7 +2141,8 @@
       ' at ' + up.next.shells + ' shells'), x + pad, gy + 42);
     ctx.textAlign = 'right';
     ctx.fillStyle = 'rgba(223,233,242,0.88)';
-    ctx.fillText('Isles ' + Object.keys(state.visited).length + '/7', x + w - pad, gy + 42);
+    ctx.fillText('Guide ' + L.sightingCount(Object.keys(state.seen)) + '/8 · Isles ' +
+      Object.keys(state.visited).length + '/7', x + w - pad, gy + 42);
     if (state.cargo) {
       ctx.textAlign = 'left';
       ctx.font = font(600, 13.5);
@@ -2066,8 +2155,6 @@
     }
     ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
   }
-  // Slim compass ribbon between the two panels; the objective star gets a
-  // dark disc so it never collides with a cardinal letter.
   function drawCompass() {
     var w = 300, x = W / 2 - w / 2, y = 14;
     if (W < 1180) return; // keep narrow windows uncluttered
@@ -2101,9 +2188,13 @@
     ctx.beginPath();
     ctx.moveTo(W / 2 - 5, y + 32); ctx.lineTo(W / 2 + 5, y + 32); ctx.lineTo(W / 2, y + 24);
     ctx.closePath(); ctx.fill();
+    var wnd = L.windAt(state.time); var wrel = shortAngle(Math.atan2(wnd.x, -wnd.y) - heading); 
+    ctx.save(); ctx.translate(x + w - 17, y + 16); ctx.rotate(wrel); 
+    ctx.strokeStyle = '#b8d97a'; ctx.lineWidth = 2.2; ctx.lineCap = 'round'; 
+    ctx.beginPath(); ctx.moveTo(0, 7); ctx.lineTo(0, -7); 
+    ctx.moveTo(-4, -3); ctx.lineTo(0, -8); ctx.lineTo(4, -3); ctx.stroke(); ctx.restore(); 
     ctx.textBaseline = 'alphabetic';
   }
-  // Minimap with its footer inside the frame: map, then one caption row.
   function drawMinimap() {
     var w = 232, h = 164, foot = 24;
     var x = W - w - 22, y = 20;
@@ -2166,8 +2257,6 @@
     ctx.fillText('M — full chart', x + w - 2, y + h + foot / 2 + 1);
     ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
   }
-  // Health/stamina are real systems (lava burns, sprint drains) but only
-  // earn screen space while they are not full. No permanent bar panel.
   function drawBars() {
     var rows = [];
     if (state.hp < 99.5) rows.push({ label: 'Health', v: state.hp, c: state.hp > 30 ? '#e8544e' : '#ff2e2e' });
@@ -2193,8 +2282,6 @@
     });
     ctx.textBaseline = 'alphabetic';
   }
-  // Controls hint only while the voyage is new (stage 0); after that the
-  // help screen (H) carries it and the world stays clean.
   function drawControlsHint() {
     if (state.stage !== 0 || state.mode !== 'play') return;
     ctx.font = font(600, 13);
@@ -2226,8 +2313,6 @@
     drawMinimap();
     drawBars();
     drawControlsHint();
-    // Toast and interact prompt share one bottom-centre slot: the prompt
-    // sits lowest, the toast stacks a clear gap above it. Never overlap.
     var promptH = 0;
     if (state.mode === 'play') {
       var it = nearestInteractable();
@@ -2240,7 +2325,6 @@
       ctx.globalAlpha = 1;
     }
     if (state.bannerT > 0 && state.banner) {
-      // Below the compass, clear of both side panels, with a soft shadow.
       ctx.globalAlpha = Math.min(1, state.bannerT / 0.5);
       ctx.font = font(700, 40, FONT_DISPLAY); ctx.textAlign = 'center';
       ctx.fillStyle = 'rgba(30,18,2,0.75)';
@@ -2423,6 +2507,15 @@
       ctx.strokeStyle = '#5a4028'; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.arc(bx, by, 8, 0, 6.2832); ctx.stroke();
     });
+    // Lookout stamps: pennant triangles, gold once climbed.
+    L.LOOKOUTS.forEach(function (lo) {
+      var lx2 = mx + lo.x * sx, ly2b = my + lo.y * sy;
+      ctx.fillStyle = state.lookouts[lo.island] ? '#ffd166' : 'rgba(255,246,224,0.75)';
+      ctx.beginPath(); ctx.moveTo(lx2, ly2b - 9); ctx.lineTo(lx2 + 11, ly2b - 4);
+      ctx.lineTo(lx2, ly2b + 1); ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = '#5a4028'; ctx.lineWidth = 1.8;
+      ctx.beginPath(); ctx.moveTo(lx2, ly2b - 10); ctx.lineTo(lx2, ly2b + 7); ctx.stroke();
+    });
     L.ISLANDS.forEach(function (isl) {
       var lx = mx + isl.cx * sx, ly = my + isl.cy * sy + isl.ry * sy * 0.62;
       ctx.font = font(700, 16.5, FONT_DISPLAY);
@@ -2457,8 +2550,8 @@
   }
   function drawPanelOverlay(title, lines, footer) {
     ctx.fillStyle = 'rgba(4,22,36,0.66)'; ctx.fillRect(0, 0, W, H);
-    var w = Math.min(680, W - 60), lineH = 31;
-    var h = Math.min(H - 40, 138 + lines.length * lineH);
+    var w = Math.min(680, W - 60), lineH = lines.length > 16 ? 25 : 31;
+    var h = Math.min(H - 40, 128 + lines.length * lineH);
     var x = W / 2 - w / 2, y = H / 2 - h / 2;
     panel(x, y, w, h, 0.96);
     ctx.textAlign = 'center';
@@ -2469,9 +2562,9 @@
     ctx.beginPath(); ctx.moveTo(x + 36, y + 74); ctx.lineTo(x + w - 36, y + 74); ctx.stroke();
     ctx.textAlign = 'left';
     ctx.fillStyle = '#fff6e0';
-    ctx.font = font(500, 17);
+    ctx.font = font(500, lines.length > 16 ? 15.5 : 17);
     lines.forEach(function (line, i) {
-      if (line) ctx.fillText(line, x + 40, y + 108 + i * lineH);
+      if (line) ctx.fillText(line, x + 40, y + 102 + i * lineH);
     });
     ctx.textAlign = 'center';
     ctx.fillStyle = 'rgba(223,233,242,0.9)';
@@ -2489,7 +2582,9 @@
       var ach = L.achievementsFor({
         lit: Object.keys(state.lit).length, shells: state.shells,
         visited: Object.keys(state.visited).length, won: state.won,
-        deliveries: state.deliveries });
+        deliveries: state.deliveries,
+        seen: L.sightingCount(Object.keys(state.seen)),
+        lookouts: Object.keys(state.lookouts).length });
       var upJ = L.upgradesFor(state.shells);
       var lines = ach.map(function (a) {
         return (a.done ? '✦ ' : '○ ') + a.name + ' — ' + a.desc;
@@ -2504,7 +2599,12 @@
       lines.push('Cargo deliveries: ' + state.deliveries +
         (state.cargo ? ' · carrying ' + state.cargo.goods + ' → ' +
           L.islandById(state.cargo.to).name.split(' · ')[0] : ''));
-      lines.push('Press F beside a lit beacon to ride its light onward.');
+    lines.push('Field guide — ' + L.sightingCount(Object.keys(state.seen)) + 
+    '/8 observed (walk up close, press E):'); for (var wi = 0; wi < L.WILDLIFE.length; wi += 2) { 
+    var pair = [L.WILDLIFE[wi], L.WILDLIFE[wi + 1]].map(function (w) { 
+    return (state.seen[w.id] ? '✓ ' : '○ ') + w.name; }); lines.push('   ' + pair[0] + '      ' + pair[1]); } 
+    lines.push('Stamps: ' + L.ISLANDS.map(function (isl) { 
+    return (state.lookouts[isl.id] ? '✦' : '○') + isl.name.split(' ')[0]; }).join(' ')); 
       drawPanelOverlay('Captain\'s Journal', lines, 'J / Esc — back to the isles');
     }
     if (state.mode === 'map') drawMapOverlay();
@@ -2524,6 +2624,9 @@
       'F beside a lit beacon rides its light to the next beacon.',
       'Chevron currents carry the Skiff — ride them, do not fight them.',
       'Load cargo crates at a dock (E), deliver them to the named isle.',
+      'Wind fills the sail: follow the leaves + green compass arrow.',
+      'Observe creatures up close (E) for the field guide; climb each',
+      'island lookout (E) to chart it. Dark beacons smoulder smoke.',
       'Chart fog lifts as you land on each island. Sound: 0 to mute.'
     ], 'H / Esc — back to the isles');
     if (state.mode === 'win') {
@@ -2544,9 +2647,7 @@
       state.mode = 'play'; state.stage = 2; state.lit = { village: true };
       state.shells = 7; state.dayT = 0.455; // golden hour
       state.visited = { village: true, lighthouse: true, turtle: true };
-      // Cover: golden hour at Lanternwick dock — character, cargo crates,
-      // the moored Skiff, lit lantern and village behind, open water and
-      // the golden route ahead. Every completeness signal in one frame.
+      state.seen = { gull: true, butterfly: true }; state.lookouts = { village: true };
       player.x = 1405; player.y = 1748; player.dir = 1; player.face = -0.25;
       player.moving = true; player.walk = 2.2;
       camera.x = 1240; camera.y = 1720; camera.zoom = 1;
@@ -2556,9 +2657,10 @@
       state.lit = { village: true, lighthouse: true, atoll: true, volcano: true };
       state.shells = 13; state.dayT = 0.21;
       state.visited = { village: true, lighthouse: true, atoll: true, volcano: true, turtle: true };
+      state.seen = { gull: true, turtle: true, jelly: true, crab: true };
+      state.lookouts = { village: true, lighthouse: true, atoll: true };
       var b = boats[2]; player.inBoat = b;
       // Riding the Mangrove Current with tide-pearl cargo on deck,
-      // Verdant Crown ahead and Tideglass behind (camera eased out).
       player.x = b.x = 2130; player.y = b.y = 1010; b.a = -0.66; player.face = -0.66; player.dir = 1;
       state.cargo = { from: 'atoll', to: 'mangrove', goods: 'tide pearls' };
       state.deliveries = 1;
@@ -2569,6 +2671,8 @@
       state.lit = { village: true, lighthouse: true, atoll: true };
       state.shells = 8; state.dayT = 0.2;
       state.visited = { village: true, lighthouse: true, atoll: true, turtle: true };
+      state.seen = { gull: true, crab: true };
+      state.lookouts = { village: true, lighthouse: true, atoll: true };
       player.x = 1800; player.y = 1420; player.face = -0.6;
       state.cargo = { from: 'atoll', to: 'volcano', goods: 'tide pearls' };
       camera.x = player.x; camera.y = player.y; camera.zoom = 1;
@@ -2580,6 +2684,8 @@
         mangrove: true, ruins: true, turtle: true };
       player.x = 2720; player.y = 1935; player.dir = -1; player.face = -Math.PI / 2;
       state.deliveries = 3;
+      state.seen = { gull: true, turtle: true, jelly: true, butterfly: true, crab: true, moth: true };
+      state.lookouts = { village: true, lighthouse: true, atoll: true, volcano: true, mangrove: true };
       camera.x = 2720; camera.y = 1845; camera.zoom = 0.94;
       banner('Beacon relit!  6 of 6');
       state.dialog = { npc: NPCS[7], line: 0, lines: NPCS[7].linesAfter };
@@ -2591,6 +2697,9 @@
         volcano: true, mangrove: true, ruins: true };
       state.shells = 13; state.dayT = 0.2; state.playSeconds = 754;
       state.visited = { village: true, lighthouse: true, atoll: true, turtle: true };
+      state.seen = { gull: true, turtle: true, crab: true, butterfly: true };
+      state.lookouts = { village: true, lighthouse: true, atoll: true };
+      state.deliveries = 2;
       player.x = 900; player.y = 1960; camera.x = 962; camera.y = 1852; camera.zoom = 1;
     } else if (name === 'title') {
       state.mode = 'title'; state.dayT = 0.4;
@@ -2620,7 +2729,6 @@
     camera.y = L.clamp(player.y - 140, H / 2 - 100, L.WORLD.h - H / 2 + 100);
     if (!hadSave) { player.x = 900; player.y = 1960; camera.x = 1010; camera.y = 1820; }
   }
-  // Debug / smoke-test hooks (also handy for curious sailors in devtools).
   window.__kala = { state: state, player: player, boats: boats, interact: interact,
     lightBeacon: lightBeacon, fastTravel: fastTravel, logic: L, version: '3.0.0' };
   if (params.get('test') === '1') runSelfTest();
@@ -2635,7 +2743,6 @@
       var guard = 0;
       while (state.mode === 'dialog' && guard++ < 8) advanceDialog();
       check('quest advances after Mara', state.stage === 1);
-      // Light every beacon in order (teleporting, as a test harness may).
       L.BEACONS.forEach(function (b) {
         player.inBoat = null; player.x = b.x + 30; player.y = b.y + 30;
         interact();
@@ -2649,7 +2756,6 @@
       player.x = player.inBoat.x = L.boatPoint(L.ISLANDS[0]).x;
       player.y = player.inBoat.y = L.boatPoint(L.ISLANDS[0]).y;
       interact(); check('steps ashore again', !player.inBoat && L.isLand(player.x, player.y));
-      // Movement collision: walking north from the plaza stays on land.
       player.x = 900; player.y = 1960; keys['w'] = true;
       for (var i = 0; i < 240; i++) update(1 / 60);
       keys['w'] = false;
@@ -2666,7 +2772,6 @@
       fastTravel();
       check('fast travel rides beacon light onward',
         L.dist(player.x, player.y, L.BEACONS[1].x, L.BEACONS[1].y) < 120);
-      // Harbour cargo: load at Lanternwick dock, deliver to Gullspire.
       player.inBoat = null; state.cargo = null; state.deliveries = 0;
       var crate = L.cargoPoint(L.ISLANDS[0]);
       player.x = crate.x; player.y = crate.y;
@@ -2691,10 +2796,28 @@
       check('shell upgrades active in game state',
         L.upgradesFor(state.shells).sails && L.upgradesFor(state.shells).lantern);
       check('discovery tracked visited islands', Object.keys(state.visited).length >= 1);
+      // Field guide: observe the Tideglass Crab on its shore.
+      player.inBoat = null; state.mode = 'play';
+      var crab = creatureSpot('crab');
+      player.x = crab.x + 30; player.y = crab.y;
+      interact();
+      check('observing a creature stamps the field guide', !!state.seen.crab);
+      // Lookout: climb Lanternwick's post, chart + stamp.
+      var lo = L.lookoutFor('village');
+      player.x = lo.x + 20; player.y = lo.y;
+      interact();
+      check('lookout charts the island and stamps the journal',
+        !!state.lookouts.village && !!state.visited.village);
+      // Wind really moves the sail number.
+      var wnd = L.windAt(state.time);
+      check('tailwind beats headwind', L.windBoost(wnd, wnd.x, wnd.y) >
+        L.windBoost(wnd, -wnd.x, -wnd.y));
       // Save round-trip through localStorage.
       save();
       var back = L.parseSave(localStorage.getItem(SAVE_KEY));
       check('save persists stage and lit beacons', !!back && back.stage === 8 && back.lit.length === 6);
+      check('save persists field guide and lookouts',
+        !!back && back.seen.indexOf('crab') >= 0 && back.lookouts.indexOf('village') >= 0);
       localStorage.removeItem(SAVE_KEY);
       newGame(); state.mode = 'title';
     } catch (err) {

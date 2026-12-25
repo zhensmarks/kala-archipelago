@@ -114,7 +114,7 @@ check('fast travel hops between lit beacons and wraps', () => {
 check('journal achievements derive from voyage stats', () => {
   const fresh = L.achievementsFor({ lit: 0, shells: 0, visited: 1, won: false });
   assert.ok(fresh.every(a => !a.done));
-  const done = L.achievementsFor({ lit: 6, shells: 24, visited: 7, won: true, deliveries: 3 });
+  const done = L.achievementsFor({ lit: 6, shells: 24, visited: 7, won: true, deliveries: 3, seen: 8, lookouts: 7 });
   assert.ok(done.every(a => a.done));
   const mid = L.achievementsFor({ lit: 3, shells: 12, visited: 4, won: false });
   assert.deepStrictEqual(mid.filter(a => a.done).map(a => a.id),
@@ -168,6 +168,44 @@ check('save round-trips cargo and deliveries, drops bogus cargo', () => {
   const bogus = L.parseSave(JSON.stringify({ v: 1, stage: 1, taken: [],
     cargo: { from: 'village', to: 'village' } }));
   assert.strictEqual(bogus.cargo, null);
+});
+
+// --- field guide, lookouts, wind (human-reference polish) ---
+check('field guide lists one creature per habitat, ids unique', () => {
+  assert.strictEqual(L.WILDLIFE.length, 8);
+  const ids = new Set(L.WILDLIFE.map(w => w.id));
+  assert.strictEqual(ids.size, 8);
+  for (const w of L.WILDLIFE) assert.ok(w.name && w.habitat, w.id + ' needs name+habitat');
+  assert.strictEqual(L.sightingCount(['gull', 'crab', 'dragon']), 2, 'unknown sightings dropped');
+  assert.strictEqual(L.wildlifeById('dragon'), null);
+});
+check('every island has a lookout standing on land', () => {
+  assert.strictEqual(L.LOOKOUTS.length, L.ISLANDS.length);
+  for (const isl of L.ISLANDS) {
+    const lo = L.lookoutFor(isl.id);
+    assert.ok(lo && L.isLand(lo.x, lo.y), isl.id + ' lookout must stand on land');
+  }
+  assert.strictEqual(L.lookoutFor('atlantis'), null);
+});
+check('wind veers slowly, tailwind fills the sail, headwind fights it', () => {
+  const w0 = L.windAt(0), w1 = L.windAt(120);
+  assert.ok(Math.abs(Math.hypot(w0.x, w0.y) - 1) < 1e-9, 'wind is a unit vector');
+  assert.ok(Math.abs(w0.angle - w1.angle) > 0.3, 'wind direction changes over minutes');
+  assert.ok(Math.abs(L.windAt(10).angle - L.windAt(11).angle) < 0.1, 'but veers gently');
+  assert.ok(L.windBoost(w0, w0.x, w0.y) > 1.2, 'running before the wind is fastest');
+  assert.ok(L.windBoost(w0, -w0.x, -w0.y) < 0.8, 'beating against it is slowest');
+  assert.ok(Math.abs(L.windBoost(w0, -w0.y, w0.x) - 1) < 1e-9, 'beam reach is neutral');
+  assert.ok(w0.name, 'wind has a compass name for the HUD');
+});
+check('save round-trips sightings and lookouts, drops unknown ids', () => {
+  const s = { x: 900, y: 1900, stage: 3, shells: 7, taken: [], lit: ['village'],
+              visited: ['village'], hp: 90, playSeconds: 60,
+              seen: ['gull', 'crab', 'dragon'], lookouts: ['village', 'atlantis'] };
+  const back = L.parseSave(L.serializeSave(s));
+  assert.deepStrictEqual(back.seen, ['gull', 'crab']);
+  assert.deepStrictEqual(back.lookouts, ['village']);
+  const old = L.parseSave('{"v":1,"stage":2,"taken":[]}');
+  assert.deepStrictEqual(old.seen, []); assert.deepStrictEqual(old.lookouts, []);
 });
 
 console.log('\n' + passed + ' tests passed');

@@ -1,12 +1,10 @@
 // KALA ARCHIPELAGO — pure world logic (no DOM). Loaded by index.html as a
-// classic script (window.KalaLogic) and by the Node test-suite via require().
 (function (root) {
   'use strict';
 
   var WORLD = { w: 3400, h: 2500 };
 
   // Islands are ellipses. dockAngle points from the island centre to its dock
-  // (radians, y-down screen space). kind drives terrain decoration.
   var ISLANDS = [
     { id: 'village',  name: 'Emberfall Isle · Lanternwick',    cx: 900,  cy: 1850, rx: 620, ry: 420, kind: 'village',  dockAngle: -0.35, seed: 11 },
     { id: 'lighthouse', name: 'Gullspire Rock',  cx: 380,  cy: 1120, rx: 290, ry: 230, kind: 'rock',     dockAngle: 0.65,  seed: 23 },
@@ -94,7 +92,6 @@
   }
 
   // Dotted-route waypoints from the player to the objective. On foot to
-  // another island the route leads via both docks; in a boat it is direct.
   function routeWaypoints(px, py, stage, inBoat, localOnly) {
     var obj = objectiveFor(stage);
     var pts = [{ x: px, y: py }];
@@ -102,7 +99,6 @@
     var onObjectiveIsland = here.island && here.island.id === obj.island && here.dist <= 1.05;
     if (inBoat && !onObjectiveIsland) {
       // Sail to the objective island's dock first, then walk to the goal:
-      // the route never cuts across land.
       var target = ISLANDS.filter(function (i) {
         return ellipseDist(i, obj.x, obj.y) <= 1.05;
       })[0];
@@ -111,7 +107,6 @@
     if (!inBoat && !onObjectiveIsland) {
       if (here.dist <= 1.05) pts.push(dockPoint(here.island));
       // In-world, the golden route leads you to your own dock; the chart
-      // and minimap draw the full crossing. Dots never march over houses.
       if (localOnly) return pts;
       var target = islandById(obj.island);
       if (target) pts.push(dockPoint(target));
@@ -121,7 +116,6 @@
   }
 
   // Advance the quest chain. event: 'talk-elder' | 'light:<beaconId>'.
-  // Returns the new stage (unchanged if the event does not match).
   function advanceQuest(stage, event) {
     if (stage === 0 && event === 'talk-elder') return 1;
     if (stage >= 1 && stage <= 6 && event === 'light:' + BEACONS[stage - 1].id) return stage + 1;
@@ -152,14 +146,11 @@
   }
 
   // Sun elevation for a day fraction t in [0,1): 0 = dawn, .25 = noon,
-  // .5 = dusk, .75 = midnight. Returns -1..1.
   function sunElevation(t) { return Math.sin(t * Math.PI * 2); }
   function darkness(t) { return clamp(0.62 - sunElevation(t) * 0.85, 0, 0.62); }
 
 
   // Glow-shell upgrades: collecting shells permanently improves the voyage.
-  // 6 shells: Swift Sails (+28% boat speed). 12: Bright Lantern (bigger glow,
-  // shells drift to you). 18: Sure Boots (sprint drains half, runs faster).
   var UPGRADES = [
     { id: 'sails',   shells: 6,  name: 'Swift Sails',    icon: '⛵' },
     { id: 'lantern', shells: 12, name: 'Bright Lantern', icon: '🏮' },
@@ -181,7 +172,6 @@
   }
 
   // Fast travel: from a lit beacon, hop to the next lit beacon in quest
-  // order (wrapping). Returns the beacon or null when fewer than two burn.
   function nextLitBeacon(litIds, currentId) {
     var lit = BEACONS.filter(function (b) { return litIds.indexOf(b.id) >= 0; });
     if (lit.length < 2) return null;
@@ -202,13 +192,13 @@
       { id: 'shells-12',   name: 'Shell Hunter',      desc: 'Find 12 glow shells',              done: shells >= 12 },
       { id: 'shells-24',   name: 'Every Last Shell',  desc: 'Find all 24 glow shells',          done: shells >= 24 },
       { id: 'explorer',    name: 'Chartmaker',        desc: 'Set foot on all 7 islands',        done: visited >= 7 },
+      { id: 'naturalist',  name: 'Field Naturalist',  desc: 'Observe 4 creatures for the field guide', done: (stats.seen || 0) >= 4 },
+      { id: 'far-sighted', name: 'Far Sighted',       desc: 'Look out from 3 island lookouts',  done: (stats.lookouts || 0) >= 3 },
       { id: 'voyage',      name: 'The Sea Remembers', desc: 'Finish the voyage to Mara',        done: won }
     ];
   }
 
   // Named strait currents: visible chevron ribbons on the water that
-  // really push the Skiff. Riding one is faster; fighting one is slower,
-  // so choosing a route through the straits is a real decision.
   var CURRENTS = [
     { id: 'lantern',  name: 'Lantern Current',  x1: 1600, y1: 1830, x2: 1750, y2: 1640, width: 105, speed: 62 },
     { id: 'gullspire', name: 'Gullspire Drift', x1: 680,  y1: 1260, x2: 650,  y2: 1500, width: 95,  speed: 54 },
@@ -218,7 +208,6 @@
     { id: 'nocturne', name: 'Nocturne Current', x1: 2220, y1: 1500, x2: 2330, y2: 1660, width: 95,  speed: 58 }
   ];
   // Drift vector at a point, or null outside every current. Strength
-  // falls off smoothly from the centre line to the ribbon's edge.
   function currentAt(x, y) {
     var best = null;
     CURRENTS.forEach(function (cur) {
@@ -240,9 +229,6 @@
   }
 
   // Harbour cargo: every dock stacks crates of its island's goods bound
-  // for another isle. Carry one by Skiff, deliver it, and the harbour
-  // feeds you (health + stamina restored). The destination rotates with
-  // each delivery so the route keeps changing.
   var CARGO_GOODS = {
     village: 'lantern oil', lighthouse: 'lamp wicks', atoll: 'tide pearls',
     volcano: 'ember stones', mangrove: 'glowcap mushrooms',
@@ -264,13 +250,40 @@
     return { x: base.x + px * 52, y: base.y + py * 52 };
   }
 
+  // Field guide: one signature creature per habitat. Walk (or sail) up
+  var WILDLIFE = [ { id: 'gull',      name: 'Lantern Gull',    habitat: 'open sky' }, 
+  { id: 'turtle',    name: 'Strait Turtle',   habitat: 'the straits' }, 
+  { id: 'jelly',     name: 'Rosy Jellyfish',  habitat: 'warm channels' }, 
+  { id: 'butterfly', name: 'Meadow Skipper',  habitat: 'flower meadows' }, 
+  { id: 'crab',      name: 'Tideglass Crab',  habitat: 'sandy shores' }, 
+  { id: 'kid',       name: 'Ember Kid',       habitat: 'Cinderpeak slopes' }, 
+  { id: 'frog',      name: 'Mangrove Frog',   habitat: 'Verdant Crown roots' }, 
+  { id: 'moth',      name: 'Dusk Moth',       habitat: 'lantern light at dusk' } ]; function wildlifeById(id) { 
+  for (var i = 0; i < WILDLIFE.length; i++) if (WILDLIFE[i].id === id) return WILDLIFE[i]; return null; } 
+  function sightingCount(seenIds) { 
+  return (seenIds || []).filter(function (id) { return !!wildlifeById(id); }).length; } 
+  // Lookouts: a viewing post on every island. Climbing up and looking
+  var LOOKOUTS = [ { island: 'village',    x: 1190, y: 1630 }, { island: 'lighthouse', x: 480,  y: 980 }, 
+  { island: 'atoll',      x: 1800, y: 1100 }, { island: 'volcano',    x: 800,  y: 420 }, 
+  { island: 'mangrove',   x: 2560, y: 470 }, { island: 'ruins',      x: 2880, y: 1740 }, 
+  { island: 'turtle',     x: 1800, y: 2030 } ]; function lookoutFor(islandId) { 
+  for (var i = 0; i < LOOKOUTS.length; i++) if (LOOKOUTS[i].island === islandId) return LOOKOUTS[i]; 
+  return null; } 
+  // Wind: a slow veering breeze over the whole archipelago. It is read
+  var WIND_DIRS = ['east', 'south-east', 'south', 'south-west', 'west', 'north-west', 'north', 'north-east']; 
+  function windAt(t) { var a = 0.7 + Math.sin(t / 47) * 1.35 + Math.sin(t / 13.7) * 0.22; 
+  var idx = ((Math.round(a / (Math.PI / 4)) % 8) + 8) % 8; 
+  return { angle: a, x: Math.cos(a), y: Math.sin(a), name: WIND_DIRS[idx] }; } 
+  // Sail multiplier for heading (hx,hy) under this wind: 1.24 running
+  function windBoost(wind, hx, hy) { return 1 + (hx * wind.x + hy * wind.y) * 0.24; } 
   // Save-game shape (localStorage). Pure so it can be round-trip tested.
   function serializeSave(s) {
     return JSON.stringify({
       v: 1, x: Math.round(s.x), y: Math.round(s.y), stage: s.stage,
       shells: s.shells, taken: s.taken, lit: s.lit || [], visited: s.visited || [],
       hp: Math.round(s.hp), playSeconds: Math.round(s.playSeconds),
-      deliveries: s.deliveries || 0, cargo: s.cargo || null
+      deliveries: s.deliveries || 0, cargo: s.cargo || null,
+      seen: s.seen || [], lookouts: s.lookouts || []
     });
   }
   function parseSave(text) {
@@ -291,6 +304,10 @@
           s.cargo.from === s.cargo.to) s.cargo = null;
       else s.cargo = { from: s.cargo.from, to: s.cargo.to,
                        goods: CARGO_GOODS[s.cargo.from] };
+      if (!Array.isArray(s.seen)) s.seen = [];
+      s.seen = s.seen.filter(function (id) { return !!wildlifeById(id); });
+      if (!Array.isArray(s.lookouts)) s.lookouts = [];
+      s.lookouts = s.lookouts.filter(function (id) { return !!lookoutFor(id); });
       return s;
     } catch (e) { return null; }
   }
@@ -307,6 +324,8 @@
     UPGRADES: UPGRADES, upgradesFor: upgradesFor, nextLitBeacon: nextLitBeacon,
     achievementsFor: achievementsFor, CURRENTS: CURRENTS, currentAt: currentAt,
     CARGO_GOODS: CARGO_GOODS, cargoOffer: cargoOffer, cargoPoint: cargoPoint,
+    WILDLIFE: WILDLIFE, wildlifeById: wildlifeById, sightingCount: sightingCount,
+    LOOKOUTS: LOOKOUTS, lookoutFor: lookoutFor, windAt: windAt, windBoost: windBoost,
     serializeSave: serializeSave, parseSave: parseSave
   };
   root.KalaLogic = api;
