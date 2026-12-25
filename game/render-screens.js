@@ -186,7 +186,7 @@ function drawMapOverlay() {
 }
 function drawPanelOverlay(title, lines, footer) {
   ctx.fillStyle = 'rgba(4,22,36,0.66)'; ctx.fillRect(0, 0, G.W, G.H);
-  var w = Math.min(680, G.W - 60), lineH = lines.length > 16 ? 25 : 31;
+  var w = Math.min(680, G.W - 60), lineH = lines.length > 20 ? 22.5 : lines.length > 16 ? 25 : 31;
   var h = Math.min(G.H - 40, 128 + lines.length * lineH);
   var x = G.W / 2 - w / 2, y = G.H / 2 - h / 2;
   G.panel(x, y, w, h, 0.96);
@@ -218,18 +218,22 @@ function draw() {
       visited: Object.keys(state.visited).length, won: state.won,
       deliveries: state.deliveries,
       seen: L.sightingCount(Object.keys(state.seen)),
-      lookouts: Object.keys(state.lookouts).length });
-    var upJ = L.upgradesFor(state.shells);
+      lookouts: Object.keys(state.lookouts).length,
+      restored: Object.keys(state.restored).length });
+    var upJ = L.upgradesFor(L.heldShells(state.shells, state.spent));
     var lines = ach.map(function (a) {
       return (a.done ? '✦ ' : '○ ') + a.name + ' — ' + a.desc;
     });
     lines.push('');
     L.UPGRADES.forEach(function (u) {
       lines.push(u.icon + '  ' + u.name + (upJ[u.id] ? ' — unlocked ✓'
-        : ' — at ' + u.shells + ' glow shells'));
+        : ' — at ' + u.shells + ' shells held'));
     });
-    lines.push('Isles charted: ' + Object.keys(state.visited).length + '/7 · ' +
-      'Beacons: ' + Object.keys(state.lit).length + '/6 · Shells: ' + state.shells + '/24');
+    lines.push('Isles charted: ' + Object.keys(state.visited).length + '/7 · Beacons: ' +
+      Object.keys(state.lit).length + '/6 · Shells: ' +
+      L.heldShells(state.shells, state.spent) + ' held of ' + state.shells + ' found');
+    lines.push('Lanterns mended: ' + Object.keys(state.restored).length + '/7 isles' +
+      (state.spent ? ' · ' + state.spent + ' spent mending' : ''));
     lines.push('Cargo deliveries: ' + state.deliveries +
       (state.cargo ? ' · carrying ' + state.cargo.goods + ' → ' +
         L.islandById(state.cargo.to).name.split(' · ')[0] : ''));
@@ -254,7 +258,8 @@ function draw() {
     'Follow the golden route to your objective — or ignore it',
     'and explore: every island is reachable from the start.',
     'Mind Cinderpeak lava and jellyfish in the straits.',
-    'Glow shells unlock upgrades (6/12/18). J — journal & upgrades.',
+    'Glow shells held unlock upgrades (6/12/18). J — journal.',
+    'Mend each isle\'s old lanterns (E, 2 shells held) — lit for good.',
     'F beside a lit beacon rides its light to the next beacon.',
     'Chevron currents carry the Skiff — ride them, do not fight them.',
     'Load cargo crates at a dock (E), deliver them to the named isle.',

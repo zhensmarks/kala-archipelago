@@ -114,7 +114,7 @@ check('fast travel hops between lit beacons and wraps', () => {
 check('journal achievements derive from voyage stats', () => {
   const fresh = L.achievementsFor({ lit: 0, shells: 0, visited: 1, won: false });
   assert.ok(fresh.every(a => !a.done));
-  const done = L.achievementsFor({ lit: 6, shells: 24, visited: 7, won: true, deliveries: 3, seen: 8, lookouts: 7 });
+  const done = L.achievementsFor({ lit: 6, shells: 24, visited: 7, won: true, deliveries: 3, seen: 8, lookouts: 7, restored: 7 });
   assert.ok(done.every(a => a.done));
   const mid = L.achievementsFor({ lit: 3, shells: 12, visited: 4, won: false });
   assert.deepStrictEqual(mid.filter(a => a.done).map(a => a.id),
@@ -206,6 +206,39 @@ check('save round-trips sightings and lookouts, drops unknown ids', () => {
   assert.deepStrictEqual(back.lookouts, ['village']);
   const old = L.parseSave('{"v":1,"stage":2,"taken":[]}');
   assert.deepStrictEqual(old.seen, []); assert.deepStrictEqual(old.lookouts, []);
+});
+
+// --- restoration: permanent mending paid from shells held ---
+check('every isle has one restoration site standing on land', () => {
+  assert.strictEqual(L.RESTORES.length, L.ISLANDS.length);
+  for (const isl of L.ISLANDS) {
+    const rs = L.restoreFor(isl.id);
+    assert.ok(rs && rs.name && L.isLand(rs.x, rs.y), isl.id + ' site on land');
+  }
+  assert.strictEqual(L.restoreFor('atlantis'), null);
+});
+check('mending spends shells held, trading against upgrades', () => {
+  assert.strictEqual(L.heldShells(9, 2), 7);
+  assert.strictEqual(L.heldShells(1, 4), 0, 'held never negative');
+  assert.ok(L.heldShells(5, 0) >= L.RESTORE_COST, 'five held can mend');
+  assert.ok(L.heldShells(5, 4) < L.RESTORE_COST, 'one shell in hand is not enough');
+  assert.ok(L.upgradesFor(L.heldShells(7, 0)).sails, 'sails at 6 held');
+  assert.ok(!L.upgradesFor(L.heldShells(7, 2)).sails, 'mending can delay sails');
+  const ach = L.achievementsFor({ restored: 3 });
+  assert.ok(ach.find(a => a.id === 'isle-mender').done, 'Isle Mender at 3');
+});
+check('save round-trips mended lanterns, clamps bogus spending', () => {
+  const s = { x: 900, y: 1900, stage: 3, shells: 9, taken: [], lit: [],
+              visited: ['village'], hp: 90, playSeconds: 60,
+              spent: 4, restored: ['village', 'lighthouse', 'atlantis'] };
+  const back = L.parseSave(L.serializeSave(s));
+  assert.deepStrictEqual(back.restored, ['village', 'lighthouse']);
+  assert.strictEqual(back.spent, 4);
+  const bogus = L.parseSave(JSON.stringify({ v: 1, stage: 1, taken: [],
+    shells: 3, spent: 99, restored: [] }));
+  assert.strictEqual(bogus.spent, 0, 'spending without mending is dropped');
+  const old = L.parseSave('{"v":1,"stage":2,"taken":[]}');
+  assert.deepStrictEqual(old.restored, []); assert.strictEqual(old.spent, 0);
 });
 
 console.log('\n' + passed + ' tests passed');

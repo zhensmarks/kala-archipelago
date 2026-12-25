@@ -172,7 +172,7 @@ function drawWorld() {
   });
   if (G.onScreen(npcBoat.x, npcBoat.y, 140)) G.drawBoatShape(npcBoat.x, npcBoat.y, npcBoat.a, '#ffe3c2', true);
   L.BEACONS.forEach(function (b) { if (G.onScreen(b.x, b.y, 260)) G.drawBeacon(b); });
-  G.drawWindmill(); G.drawLookouts(); G.drawCritters();
+  G.drawWindmill(); G.drawLookouts(); G.drawRestores(); G.drawCritters();
   var nearestNpc = null, nearestNpcD = Infinity;
   NPCS.forEach(function (n) {
     var d = L.dist(player.x, player.y, n.x, n.y);

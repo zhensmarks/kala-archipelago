@@ -9,7 +9,7 @@ function stageScene(name) {
   state.weather = 'clear';
   if (name === 'cover' || name === 'village') {
     state.mode = 'play'; state.stage = 2; state.lit = { village: true };
-    state.shells = 7; state.dayT = 0.455; // golden hour
+    state.shells = 9; state.spent = 2; state.restored = { village: true }; state.dayT = 0.455;
     state.visited = { village: true, lighthouse: true, turtle: true };
     state.seen = { gull: true, butterfly: true }; state.lookouts = { village: true };
     player.x = 1405; player.y = 1748; player.dir = 1; player.face = -0.25;
@@ -19,7 +19,8 @@ function stageScene(name) {
   } else if (name === 'boat') {
     state.mode = 'play'; state.stage = 5;
     state.lit = { village: true, lighthouse: true, atoll: true, volcano: true };
-    state.shells = 13; state.dayT = 0.21;
+    state.shells = 16; state.spent = 4; state.restored = { village: true, lighthouse: true };
+    state.dayT = 0.21;
     state.visited = { village: true, lighthouse: true, atoll: true, volcano: true, turtle: true };
     state.seen = { gull: true, turtle: true, jelly: true, crab: true };
     state.lookouts = { village: true, lighthouse: true, atoll: true };
@@ -32,7 +33,7 @@ function stageScene(name) {
   } else if (name === 'map') {
     state.mode = 'map'; state.stage = 4;
     state.lit = { village: true, lighthouse: true, atoll: true };
-    state.shells = 8; state.dayT = 0.2;
+    state.shells = 10; state.spent = 2; state.restored = { village: true }; state.dayT = 0.2;
     state.visited = { village: true, lighthouse: true, atoll: true, turtle: true };
     state.seen = { gull: true, crab: true };
     state.lookouts = { village: true, lighthouse: true, atoll: true };
@@ -42,7 +43,8 @@ function stageScene(name) {
   } else if (name === 'beacon') {
     state.mode = 'dialog'; state.stage = 7;
     state.lit = { village: true, lighthouse: true, atoll: true, volcano: true, mangrove: true, ruins: true };
-    state.shells = 19; state.dayT = 0.76; // night
+    state.shells = 22; state.spent = 4; state.restored = { village: true, ruins: true };
+    state.dayT = 0.76; // night
     state.visited = { village: true, lighthouse: true, atoll: true, volcano: true,
       mangrove: true, ruins: true, turtle: true };
     player.x = 2720; player.y = 1935; player.dir = -1; player.face = -Math.PI / 2;
@@ -58,7 +60,8 @@ function stageScene(name) {
     state.lit = { village: true, lighthouse: true, atoll: true };
     if (name === 'win') state.lit = { village: true, lighthouse: true, atoll: true,
       volcano: true, mangrove: true, ruins: true };
-    state.shells = 13; state.dayT = 0.2; state.playSeconds = 754;
+    state.shells = 15; state.spent = 4; state.restored = { village: true, lighthouse: true };
+    state.dayT = 0.2; state.playSeconds = 754;
     state.visited = { village: true, lighthouse: true, atoll: true, turtle: true };
     state.seen = { gull: true, turtle: true, crab: true, butterfly: true };
     state.lookouts = { village: true, lighthouse: true, atoll: true };
@@ -162,6 +165,13 @@ function runSelfTest() {
     G.interact();
     check('lookout charts the island and stamps the journal',
       !!state.lookouts.village && !!state.visited.village);
+    player.inBoat = null; state.mode = 'play'; // restoration spends held shells
+    state.shells = 5; state.spent = 0; state.restored = {};
+    ['village', 'lighthouse', 'atoll'].forEach(function (id) {
+      var rs = L.restoreFor(id); player.x = rs.x + 24; player.y = rs.y; G.interact(); });
+    check('restoring lanterns spends shells and stays mended',
+      !!state.restored.village && !!state.restored.lighthouse && state.spent === 4);
+    check('mending stops when shells in hand run out', !state.restored.atoll);
     var wnd = L.windAt(state.time);
     check('tailwind beats headwind', L.windBoost(wnd, wnd.x, wnd.y) >
       L.windBoost(wnd, -wnd.x, -wnd.y));
@@ -170,6 +180,8 @@ function runSelfTest() {
     check('save persists stage and lit beacons', !!back && back.stage === 8 && back.lit.length === 6);
     check('save persists field guide and lookouts',
       !!back && back.seen.indexOf('crab') >= 0 && back.lookouts.indexOf('village') >= 0);
+    check('save persists mended lanterns and shells spent',
+      !!back && back.restored.indexOf('village') >= 0 && back.spent === 4);
     localStorage.removeItem(G.SAVE_KEY);
     G.newGame(); state.mode = 'title';
   } catch (err) {

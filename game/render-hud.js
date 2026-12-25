@@ -66,8 +66,8 @@ function drawQuestTracker() {
   ctx.textBaseline = 'middle';
   ctx.fillText(litN + ' of 6 beacons lit', x + pad + 142, gy + 18);
   ctx.textAlign = 'right'; ctx.fillStyle = '#ffe9a8';
-  ctx.fillText('Shells ' + state.shells + '/24', x + w - pad, gy + 18);
-  var up = L.upgradesFor(state.shells);
+  ctx.fillText('Shells ' + L.heldShells(state.shells, state.spent) + ' held', x + w - pad, gy + 18);
+  var up = L.upgradesFor(L.heldShells(state.shells, state.spent));
   var shortName = { sails: 'Sails', lantern: 'Lantern', boots: 'Boots' };
   var owned = L.UPGRADES.filter(function (u) { return up[u.id]; })
     .map(function (u) { return u.icon + ' ' + shortName[u.id]; }).join('   ');
@@ -76,8 +76,8 @@ function drawQuestTracker() {
   ctx.fillText(owned || ('Next: ' + up.next.icon + ' ' + up.next.name +
     ' at ' + up.next.shells + ' shells'), x + pad, gy + 42);
   ctx.textAlign = 'right'; ctx.fillStyle = 'rgba(223,233,242,0.88)';
-  ctx.fillText('Guide ' + L.sightingCount(Object.keys(state.seen)) + '/8 · Isles ' +
-    Object.keys(state.visited).length + '/7', x + w - pad, gy + 42);
+  ctx.fillText('Guide ' + L.sightingCount(Object.keys(state.seen)) + '/8 · Mended ' +
+    Object.keys(state.restored).length + '/7', x + w - pad, gy + 42);
   if (state.cargo) {
     ctx.textAlign = 'left'; ctx.font = G.font(600, 13.5);
     ctx.fillStyle = '#ffd166';

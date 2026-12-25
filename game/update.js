@@ -96,7 +96,7 @@
     var iv = G.inputVector();
     var sprint = (keys['shift']) && state.stamina > 1 && !player.inBoat;
     player.moving = (iv.x !== 0 || iv.y !== 0);
-    var up = L.upgradesFor(state.shells);
+    var up = L.upgradesFor(L.heldShells(state.shells, state.spent));
     var speed = player.inBoat ? 235 * up.boatSpeed : (sprint ? 285 * up.sprintSpeed : 178);
     if (player.inBoat && state.weather === 'rain') speed *= 1.18; // squall sail boost
     var current = player.inBoat ? L.currentAt(player.x, player.y) : null;
@@ -155,16 +155,16 @@
       if (sd < 36) {
         state.taken[sh.id] = true; state.shells++;
         G.burst(sh.x, sh.y - 8, '#ffe9a8', 18, 90);
-        var unlocked = null;
-        L.UPGRADES.forEach(function (u) { if (u.shells === state.shells) unlocked = u; });
+        var unlocked = null, held = L.heldShells(state.shells, state.spent);
+        L.UPGRADES.forEach(function (u) { if (u.shells === held) unlocked = u; });
         if (unlocked) {
           G.banner(unlocked.icon + ' ' + unlocked.name + ' unlocked!');
-          G.toast(state.shells + ' glow shells — your voyage grows stronger. (J journal)');
+          G.toast(held + ' glow shells in hand — your voyage grows stronger. (J journal)');
           G.fanfare();
         } else {
-          var nx = L.upgradesFor(state.shells).next;
-          G.toast('Glow shell ' + state.shells + '/24' +
-            (nx ? ' — ' + (nx.shells - state.shells) + ' more for ' + nx.name : ''));
+          var nx = L.upgradesFor(held).next;
+          G.toast('Glow shell ' + state.shells + '/24 found · ' + held + ' in hand' +
+            (nx ? ' — ' + (nx.shells - held) + ' more held for ' + nx.name : ''));
           G.chime([880 + state.shells * 18, 1174 + state.shells * 18]);
         }
         G.save();

@@ -23,7 +23,7 @@ network, no dependencies, no external assets — everything is drawn in code).
 | Control | Action |
 |---|---|
 | WASD / Arrow keys / click | Walk and sail |
-| E | Talk, board the Skiff, step ashore, relight beacons, load/deliver cargo |
+| E | Talk, board the Skiff, step ashore, relight beacons, load/deliver cargo, mend old lanterns |
 | Shift | Sprint (watch stamina) |
 | M | Chart of the Lantern Isles (full map, fog lifts as you explore) |
 | F | Ride a lit beacon's light to the next lit beacon (fast travel) |
@@ -51,8 +51,11 @@ discovery fog that lifts as you land; 8 named NPCs who stroll their posts
 and talk; sea turtles, butterflies, birds, jellyfish that slow your hull;
 day–night cycle with golden hour, stars, fireflies and lantern glow;
 clouds and rain squalls (squall wind speeds your sail); health/stamina;
-24 glow shells that unlock permanent upgrades — Swift Sails (6), Bright
-Lantern with shell magnet (12), Sure Boots (18); six named strait currents
+24 glow shells; shells in hand unlock upgrades — Swift Sails (6 held),
+Bright Lantern with shell magnet (12), Sure Boots (18) — or spend 2 held
+shells to permanently mend each isle's old lantern post (glowing lantern
+string + flower ring, journal count, Isle Mender achievement at 3), so
+mending trades against upgrades; six named strait currents
 (chevron ribbons on the water and the chart) that really carry the Skiff —
 riding one is faster, fighting one slower; harbour cargo at every dock
 (load a crate of the island's goods with E, sail it to the named isle,
@@ -65,7 +68,7 @@ smoke column readable across the strait; a field guide of 8 signature
 creatures, one per habitat — walk or sail up close and observe with E to
 stamp the journal; a lookout post on every island (telescope + wind
 pennant) that charts the island and stamps the journal; fast travel
-between lit beacons (F); captain's journal with 10 achievements, field
+between lit beacons (F); captain's journal with 11 achievements, field
 guide checklist and lookout stamps (J); beacon light
 pillars and celebration fanfare; title/pause/help/win screens; autosave
 in `localStorage`; synthesized SFX with mute.
@@ -106,7 +109,7 @@ tests/
   logic.test.cjs    Node tests for the pure logic.
 ```
 
-Total game source = 158,715 bytes (under the 163,840-byte / 160 KiB dossier cap); `game/` is
+Total game source = 163,806 bytes (under the 163,840-byte / 160 KiB dossier cap); `game/` is
 16 files, far under the 993-file / 48 MiB limits. No script, image, sound or
 font is loaded from outside `game/` (verified by grep: no `http(s)://`,
 CDN or `url(` references).
@@ -115,10 +118,10 @@ CDN or `url(` references).
 
 | File | Scene | Size |
 |---|---|---|
-| `screenshots/01-cover.jpg` | Golden-hour Lanternwick dock: character at the cargo crates, moored Skiff, lit village lantern + market, open water, compass, route + minimap + objective, cargo prompt | 1280×720, 172,373 B |
-| `screenshots/02-boat.jpg` | Riding the Mangrove Current between Tideglass Atoll and Verdant Crown: cargo crate on deck, delivery crates + route dots at the dock, chevron current, cargo tracker row | 1280×720, 180,254 B |
-| `screenshots/03-map.jpg` | Full chart: 7 named islands, discovery fog, gold/grey beacons, dashed route via docks, current chevrons, cargo marker, objective star, legend | 1280×720, 117,440 B |
-| `screenshots/04-beacon.jpg` | Night on Nocturne Isle: First Lantern relit (6 of 6 banner), Keeper dialog, lantern glow, stars | 1280×720, 141,656 B |
+| `screenshots/01-cover.jpg` | Golden-hour Lanternwick: mended harbour lanterns glowing by the market, character at the cargo crates, moored Skiff, open water, compass, route + minimap + objective, tracker showing shells held and Mended 1/7 | 1280×720, 144,453 B |
+| `screenshots/02-boat.jpg` | Riding the Mangrove Current between Tideglass Atoll and Verdant Crown: cargo crate on deck, unmended grey lantern posts ashore, chevron current, cargo tracker row | 1280×720, 146,418 B |
+| `screenshots/03-map.jpg` | Full chart: 7 named islands, discovery fog, gold/grey beacons, dashed route via docks, current chevrons, cargo marker, objective star, legend | 1280×720, 98,190 B |
+| `screenshots/04-beacon.jpg` | Night on Nocturne Isle: First Lantern relit (6 of 6 banner), mended star lanterns glowing, Keeper dialog, stars | 1280×720, 121,497 B |
 
 Captured headlessly from the real game via staging parameters that set up
 camera/state without affecting normal play:
@@ -126,19 +129,21 @@ camera/state without affecting normal play:
 
 ## Tests (all run, all passing)
 
-- `node tests/logic.test.cjs` — 22 tests: beacons on land, docks sailable,
+- `node tests/logic.test.cjs` — 25 tests: beacons on land, docks sailable,
   islands disjoint, quest chain order/completion, route waypoints via
   docks, stamina, day-night, seeded RNG, save round-trip, shell sampling,
   shell upgrades at 6/12/18, fast-travel hops, journal achievements,
   visited-island save round-trip, strait currents, cargo rotation,
   field-guide habitats, lookouts on land, wind boost, sightings/lookout
-  save round-trip.
-- In-browser self-test `game/index.html?test=1` — 19 PASS: dialog with
+  save round-trip, restoration sites on land, mending paid from shells
+  held (trading against upgrades), mended/spent save round-trip.
+- In-browser self-test `game/index.html?test=1` — 22 PASS: dialog with
   Mara, quest advance, all six beacons lit via interact, board/step
   ashore, walking collision stays on land, win screen, fast travel,
   cargo load/deliver, current drift, upgrades active, discovery
-  tracking, creature observation, lookout charting, wind boost, save
-  persistence.
+  tracking, creature observation, lookout charting, lantern restoration
+  spending held shells (and stopping when they run out), wind boost, save
+  persistence including mended lanterns.
   Verified headless from `file://`; no console errors.
 - Build determinism: `MAKEFUN_OUTPUT_DIR=/tmp/out1 node main.ts` and again
   to `/tmp/out2` → `diff -r` clean (byte-identical), `dossier.json` parses.

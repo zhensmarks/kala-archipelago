@@ -21,7 +21,7 @@ var state = {
   time: 0, playSeconds: 0, toast: '', toastT: 0, banner: '', bannerT: 0,
   dialog: null, hurtT: 0, won: false, clickTarget: null, muted: false,
   visited: { village: true }, hopT: 0, shakeT: 0, cargo: null, deliveries: 0,
-  currentId: '', seen: {}, lookouts: {}
+  currentId: '', seen: {}, lookouts: {}, spent: 0, restored: {}
 };
 var player = { x: 900, y: 1960, vx: 0, vy: 0, dir: 1, face: -Math.PI / 2, walk: 0, moving: false, inBoat: null, speed: 0 };
 var camera = { x: player.x, y: player.y, zoom: 1 };
@@ -31,10 +31,8 @@ var rngAmbient = L.mulberry32(20261225);
 for (var si = 0; si < 140; si++) stars.push({ x: rngAmbient(), y: rngAmbient() * 0.7, r: rngAmbient() * 1.4 + 0.4, tw: rngAmbient() * 6.28 });
 for (var ci = 0; ci < 9; ci++) clouds.push({ x: rngAmbient() * L.WORLD.w, y: rngAmbient() * L.WORLD.h, s: 0.7 + rngAmbient() * 1.1, v: 6 + rngAmbient() * 8 });
 for (var bi = 0; bi < 5; bi++) birds.push({ x: rngAmbient() * L.WORLD.w, y: rngAmbient() * L.WORLD.h, a: rngAmbient() * 6.28, v: 34 + rngAmbient() * 22, flap: rngAmbient() * 6.28 });
-var turtles = [
-  { x: 1520, y: 980, a: 0.4, ph: 0 }, { x: 2280, y: 1620, a: 2.6, ph: 2 },
-  { x: 620, y: 1420, a: 5.6, ph: 4 }, { x: 2050, y: 760, a: 1.2, ph: 1 }
-];
+var turtles = [ { x: 1520, y: 980, a: 0.4, ph: 0 }, { x: 2280, y: 1620, a: 2.6, ph: 2 },
+  { x: 620, y: 1420, a: 5.6, ph: 4 }, { x: 2050, y: 760, a: 1.2, ph: 1 } ];
 var butterflies = [];
 for (var fi = 0; fi < 14; fi++) butterflies.push({
   hx: 0, hy: 0, x: 0, y: 0, ph: rngAmbient() * 6.28, c: ['#ff8fab', '#ffd166', '#c9b8ff', '#7fd8e8'][fi % 4] });
@@ -50,20 +48,16 @@ var critters = [ { id: 'crab', x: 2070, y: 1260, hx: 2070, hy: 1260, ph: 0 },
 if (id === 'gull') return birds[0]; if (id === 'turtle') return turtles[0];
 if (id === 'jelly') return jellies[0]; if (id === 'butterfly') return butterflies[0];
 for (var i = 0; i < critters.length; i++) if (critters[i].id === id) return critters[i]; return null; }
-var HOUSES = [
-  [700, 1700, 86, '#b5533c', '#f3e2c2'], [1085, 1690, 92, '#2e7d74', '#f6ead0'],
+var HOUSES = [ [700, 1700, 86, '#b5533c', '#f3e2c2'], [1085, 1690, 92, '#2e7d74', '#f6ead0'],
   [655, 1925, 80, '#c98a2d', '#f3e2c2'], [1120, 1945, 88, '#7a4a8c', '#efe3cc'],
   [760, 2055, 84, '#b5533c', '#f6ead0'], [1045, 2075, 78, '#2e7d74', '#f3e2c2'],
   [520, 1810, 76, '#c98a2d', '#efe3cc'], [1275, 1835, 80, '#b5533c', '#f6ead0'],
   [1660, 1475, 72, '#2e7d74', '#f3e2c2'], [1955, 1440, 70, '#c98a2d', '#f6ead0'],
   [700, 700, 74, '#8c4a3a', '#e8d8bc'], [2580, 820, 72, '#3f6d4e', '#e6dcc0'],
   [2870, 760, 68, '#3f6d4e', '#efe3cc'], [2560, 2050, 70, '#6d5a8c', '#e8dcc0'],
-  [2900, 2020, 74, '#6d5a8c', '#efe3cc'], [1740, 2265, 66, '#b5533c', '#f3e2c2']
-];
-var STALLS = [
-  [985, 1835, '#d94f4f'], [1025, 1905, '#2e9d8f'], [790, 1935, '#e8a13a'],
-  [715, 1845, '#7a4a8c'], [960, 1685, '#2e9d8f']
-];
+  [2900, 2020, 74, '#6d5a8c', '#efe3cc'], [1740, 2265, 66, '#b5533c', '#f3e2c2'] ];
+var STALLS = [ [985, 1835, '#d94f4f'], [1025, 1905, '#2e9d8f'], [790, 1935, '#e8a13a'],
+  [715, 1845, '#7a4a8c'], [960, 1685, '#2e9d8f'] ];
 var NPCS = [
   { name: 'Mara', role: 'the ferryman', x: L.ELDER.x, y: L.ELDER.y, c: '#7a4a8c', hat: '#e8c95a', elder: true,
     lines: ['You are awake! The beacons went dark in the storm, every last one.',

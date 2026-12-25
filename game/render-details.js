@@ -229,6 +229,28 @@
         queueLabel(s.x, s.y - 104, done ? 'Lookout \u2726' : 'Lookout', '#fff3d6', 34, true);
     });
   }
+  function drawRestores() { L.RESTORES.forEach(function (rs) {
+    if (!G.onScreen(rs.x, rs.y, 160)) return;
+    var s = G.toScreen(rs.x, rs.y), done = !!state.restored[rs.island];
+    var cols = ['#ff8fab', '#ffd166', '#7fd8e8'];
+    ctx.save(); ctx.translate(s.x, s.y); G.ellipse(ctx, 0, 10, 46, 12, 'rgba(30,35,45,0.20)');
+    if (done) glowAt(0, -56, 125, 'rgba(255,205,110,0.36)');
+    ctx.strokeStyle = done ? '#6d4a2f' : '#7a7468'; ctx.lineWidth = 6; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(0, 8); ctx.lineTo(done ? 0 : 7, -84); ctx.stroke();
+    ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(-44, -80); ctx.lineTo(44, -80); ctx.stroke();
+    [-32, 0, 32].forEach(function (lx, i) {
+      var ly = -62 + Math.sin(state.time * 1.6 + rs.x + i) * 2;
+      ctx.strokeStyle = 'rgba(90,60,35,0.85)'; ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.moveTo(lx, -80); ctx.lineTo(lx, ly - 10); ctx.stroke();
+      if (done) glowAt(lx, ly, 36, 'rgba(255,214,130,0.5)');
+      G.ellipse(ctx, lx, ly, 10, 12, done ? cols[i] : '#9a9484');
+      G.ellipse(ctx, lx, ly, 5, 6.5, done ? '#fff3c4' : '#7d7768'); });
+    if (done) for (var fi = 0; fi < 8; fi++) { var fa = fi / 8 * 6.2832 + rs.x;
+      G.ellipse(ctx, Math.cos(fa) * 42, 8 + Math.sin(fa) * 10, 4, 3, cols[fi % 3]); }
+    ctx.restore(); if (L.dist(player.x, player.y, rs.x, rs.y) < 330)
+      queueLabel(s.x, s.y - 116, done ? '✦ ' + rs.name
+        : 'Old lanterns — restore (' + L.RESTORE_COST + ' shells)', '#fff3d6', 36, true);
+  }); }
   function drawCritters() {
     critters.forEach(function (c) {
       if (!G.onScreen(c.x, c.y, 80)) return;
@@ -290,5 +312,5 @@
   }
   Object.assign(G, { font, queueLabel, drawLabelPill, labelPill, flushLabels, roundRect,
     glowAt, drawRoute, drawStar, drawCurrents, drawWaterGlitter, drawCargoCrates,
-    drawWindmill, drawLookouts, drawCritters });
+    drawWindmill, drawLookouts, drawRestores, drawCritters });
 })();

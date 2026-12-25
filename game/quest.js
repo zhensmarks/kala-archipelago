@@ -63,6 +63,13 @@ function nearestInteractable() {
       best = { kind: 'lookout', lookout: lo,
         label: state.lookouts[lo.island] ? 'Look out over ' + L.islandById(lo.island).name.split(' · ')[0] : 'Climb the lookout' };
     } });
+  L.RESTORES.forEach(function (rs) { if (state.restored[rs.island]) return;
+    var d = L.dist(player.x, player.y, rs.x, rs.y);
+    if (d >= 88 || d >= bestD) return; bestD = d;
+    var held = L.heldShells(state.shells, state.spent);
+    best = { kind: 'restore', site: rs, label: held >= L.RESTORE_COST
+      ? 'Restore the ' + rs.name + ' (' + L.RESTORE_COST + ' shells)'
+      : 'Old lanterns — need ' + L.RESTORE_COST + ' shells held (' + held + ')' }; });
   var critter = nearestCreature(105);
   if (critter && (!best || L.dist(player.x, player.y, critter.spot.x, critter.spot.y) < bestD - 6)) best = critter;
   return best;
@@ -97,6 +104,16 @@ function interact() {
   burst(it.lookout.x, it.lookout.y - 60, '#ffe9a8', 24, 90); G.chime([659, 880, 1046]); banner(isl.name);
   toast(first ? 'Charted from the lookout — ' + Object.keys(state.lookouts).length +
   ' of 7 lookouts · ' + isl.landmark + ' in view' : isl.landmark + ' — the whole strait in view.');
+  } else if (it.kind === 'restore') { var rs = it.site;
+    if (L.heldShells(state.shells, state.spent) < L.RESTORE_COST) {
+      toast('Mending needs ' + L.RESTORE_COST + ' glow shells in hand.');
+    } else { state.spent += L.RESTORE_COST; state.restored[rs.island] = true;
+      var nMended = Object.keys(state.restored).length;
+      burst(rs.x, rs.y - 46, '#ffd166', 46, 140); burst(rs.x, rs.y - 20, '#ff8fab', 24, 90);
+      spawnRing(rs.x, rs.y + 8); G.fanfare(); banner('Lanterns restored!  ' + nMended + ' of 7');
+      toast('The ' + rs.name + ' glow again — mended for good. ' +
+        L.heldShells(state.shells, state.spent) + ' shells still in hand' +
+        (nMended === 3 ? ' · Isle Mender!' : '.')); }
   } else if (it.kind === 'beacon') lightBeacon(it.beacon, it.index);
   else if (it.kind === 'beacon-lit') {
     var nxt = L.nextLitBeacon(Object.keys(state.lit), it.beacon.id);
