@@ -60,7 +60,7 @@ var cs = toScreen(c.x, c.y);
 fill(state.weather === 'clear' ? 'rgba(8,40,60,0.13)' : 'rgba(8,40,60,0.24)');
 beginPath(); ctx.ellipse(cs.x, cs.y, 190 * c.s, 62 * c.s, 0, 0, 6.2832); ctx.fill(); beginPath();
 ctx.ellipse(cs.x + 90 * c.s, cs.y + 18, 130 * c.s, 46 * c.s, 0, 0, 6.2832); ctx.fill(); });
-G.drawCurrents(); G.drawWaterGlitter(); G.drawCargoCrates();
+G.drawCurrents(); G.drawWaterGlitter(); G.drawCargoCrates(); G.drawWindRibbons();
 if (state.mode === 'play' || state.mode === 'dialog') G.drawRoute();
 var darkNow = L.darkness(state.dayT);
 LANTERNS.forEach(function (lp) {

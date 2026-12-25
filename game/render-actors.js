@@ -244,12 +244,12 @@ G.queueLabel(s.x, s.y - (b.kind === 'lighthouse' ? 168 : 158),
 b.name + (lit ? '  ✦' : ''), lit ? '#ffe9a8' : '#dfe9f2', isObjective ? 50 : 30); }
 if (lit) {
 G.glowAt(s.x, s.y - 70, 140 * pulse, 'rgba(255,205,90,0.24)');
-var pillar = ctx.createLinearGradient(0, s.y - 330, 0, s.y - 40);
+var pillar = ctx.createLinearGradient(0, s.y - 460, 0, s.y - 40);
 pillar.addColorStop(0, 'rgba(255,220,140,0)');
-pillar.addColorStop(1, rgba(255, 220, 140, 0.20 + 0.1 * pulse));
+pillar.addColorStop(1, rgba(255, 220, 140, 0.34 + 0.12 * pulse));
 fill(pillar); beginPath();
-ctx.moveTo(s.x - 7, s.y - 46); ctx.lineTo(s.x - 22, s.y - 330);
-ctx.lineTo(s.x + 22, s.y - 330); ctx.lineTo(s.x + 7, s.y - 46);
+ctx.moveTo(s.x - 9, s.y - 46); ctx.lineTo(s.x - 30, s.y - 460);
+ctx.lineTo(s.x + 30, s.y - 460); ctx.lineTo(s.x + 9, s.y - 46);
 ctx.closePath(); ctx.fill();
 for (var oi = 0; oi < 5; oi++) {
 var oa = state.time * 1.4 + oi * 1.257;

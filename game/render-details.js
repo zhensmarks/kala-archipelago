@@ -112,12 +112,33 @@ var wx = cur.x1 + ux * d + px * cur.width * lane;
 var wy = cur.y1 + uy * d + py * cur.width * lane;
 if (L.nearestIsland(wx, wy).dist < 1.04 || !G.onScreen(wx, wy, 40)) return;
 var s = G.toScreen(wx, wy);
-var fade = lane === 0 ? 0.58 : 0.32;
+var fade = lane === 0 ? 0.85 : 0.45;
 ctx.save(); ctx.translate(s.x, s.y); ctx.rotate(Math.atan2(uy, ux));
-pen(rgba(190, 240, 250, fade), lane === 0 ? 3.4 : 2.6);
 ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-beginPath(); ctx.moveTo(-11, -9); ctx.lineTo(4, 0); ctx.lineTo(-11, 9);
-ctx.stroke(); ctx.restore(); }); } }); }
+pen(rgba(120, 230, 225, fade), lane === 0 ? 5 : 3.4);
+beginPath(); ctx.moveTo(-16, -14); ctx.lineTo(6, 0); ctx.lineTo(-16, 14);
+ctx.stroke();
+if (lane === 0) { pen(rgba(240, 255, 252, 0.9), 2.4);
+beginPath(); ctx.moveTo(-6, -9); ctx.lineTo(10, 0); ctx.lineTo(-6, 9);
+ctx.stroke(); }
+ctx.restore(); }); } }); }
+// Wind ribbons: the veering breeze made visible, strongest under sail.
+function drawWindRibbons() {
+var wnd = L.windAt(state.time);
+var strength = player.inBoat ? 0.52 : 0.2;
+var r = L.mulberry32(4242);
+ctx.lineCap = 'round';
+for (var i = 0; i < 26; i++) {
+var bx = r() * (G.W + 240) - 120, by = r() * (G.H + 160) - 80;
+var drift = (state.time * 130 + i * 173) % 420;
+var sx = bx + wnd.x * drift, sy = by + wnd.y * drift;
+var fade = Math.sin(drift / 420 * Math.PI);
+if (fade < 0.15) continue;
+pen(rgba(205, 245, 235, strength * fade), 3.4);
+beginPath(); ctx.moveTo(sx, sy);
+ctx.quadraticCurveTo(sx + wnd.x * 45 - wnd.y * 12, sy + wnd.y * 45 + wnd.x * 12,
+sx + wnd.x * 92, sy + wnd.y * 92);
+ctx.stroke(); } }
 function drawWaterGlitter() {
 var sun = L.sunElevation(state.dayT), warm = Math.abs(sun) < 0.45;
 var col = warm ? '255,190,90' : (sun < 0 ? '210,228,255' : '255,246,216');
@@ -274,6 +295,6 @@ beginPath(); ctx.ellipse(s.x, s.y - 6, rr, rr * 0.55, 0, 0, 6.2832); ctx.stroke(
 fill('#ffe9a8'); ctx.font = font(700, 20, FONT_DISPLAY); ctx.textAlign = 'center';
 ctx.fillText('?', s.x, s.y - 44 + Math.sin(state.time * 3) * 3); }); }
 Object.assign(G, { font, queueLabel, drawLabelPill, labelPill, flushLabels, roundRect,
-glowAt, drawRoute, drawStar, drawCurrents, drawWaterGlitter, drawCargoCrates,
+glowAt, drawRoute, drawStar, drawCurrents, drawWindRibbons, drawWaterGlitter, drawCargoCrates,
 drawWindmill, drawLookouts, drawRestores, drawCritters });
 })();

@@ -15,6 +15,16 @@ rounds 25 Dec 19:00 and 26 Dec 13:00 WIB).
 > A storm snuffed out the six beacons of the Lantern Isles. Walk the shores,
 > sail the straits, and relight them — island by island, lantern by lantern.
 
+What sets this archipelago apart is the sea itself: six named **strait
+currents** (teal chevron ribbons on the water and the chart) really carry
+your Skiff, and a **veering wind** (visible ribbons, green compass arrow)
+fills or fights your sail, so every crossing is a routing decision. Ashore,
+a **field guide** of 8 signature creatures and a **lookout post** on every
+island reward exploring on foot; glow shells are a real economy — hold them
+for upgrades or spend them **restoring** each isle's old lanterns for good;
+and three **neighbour errands** tie cargo, field guide and restoration
+together, with islanders who notice what you have mended.
+
 ## How to play
 
 Open `game/index.html` in a desktop browser (works from `file://`, no
@@ -116,7 +126,7 @@ tests/
   logic.test.cjs    Node tests for the pure logic.
 ```
 
-Total game source = 163,806 bytes (under the 163,840-byte / 160 KiB dossier cap); `game/` is
+Total game source = 160,529 bytes (under the 163,840-byte / 160 KiB dossier cap); `game/` is
 16 files, far under the 993-file / 48 MiB limits. No script, image, sound or
 font is loaded from outside `game/` (verified by grep: no `http(s)://`,
 CDN or `url(` references).
@@ -125,10 +135,10 @@ CDN or `url(` references).
 
 | File | Scene | Size |
 |---|---|---|
-| `screenshots/01-cover.jpg` | Golden-hour Lanternwick: mended harbour lanterns glowing by the market, character at the cargo crates, moored Skiff, open water, compass, route + minimap + objective, tracker showing shells held, Mended 1/7 and Sella's active errand | 1280×720, 151,202 B |
-| `screenshots/02-boat.jpg` | Riding the Mangrove Current between Tideglass Atoll and Verdant Crown: cargo crate on deck, unmended grey lantern posts ashore, chevron current, cargo tracker row | 1280×720, 153,525 B |
-| `screenshots/03-map.jpg` | Full chart: 7 named islands, discovery fog, gold/grey beacons, dashed route via docks, current chevrons, cargo marker, objective star, legend | 1280×720, 95,334 B |
-| `screenshots/04-beacon.jpg` | Night on Nocturne Isle: First Lantern relit (6 of 6 banner), mended star lanterns glowing, Keeper dialog, stars | 1280×720, 125,764 B |
+| `screenshots/01-cover.jpg` | Dusk in the Cinder Current: Skiff under full sail mid-strait between Cinderpeak and Tideglass Atoll, teal current chevrons + wind ribbons, golden route dots to the objective, beacon pillar, minimap, tracker (Guide 5/8, Mended 3/7, cargo + errand rows) | 1280×720, 134,144 B |
+| `screenshots/02-boat.jpg` | Currents + wind: riding the Mangrove Current with a north-east wind toward Verdant Crown, cargo crate on deck, Drowned Gate pillar astern, turtle and jellyfish in the strait | 1280×720, 159,434 B |
+| `screenshots/03-guide.jpg` | Field guide + lookout: observing the Ember Kid on Cinderpeak under its lookout post, lava pools, Ashen Beacon, old-lantern restore prompt, errand tracker row | 1280×720, 157,981 B |
+| `screenshots/04-beacon.jpg` | Restoration at night on Nocturne Isle: First Lantern relit (6 of 6 banner, light pillar), mended star lanterns, Keeper dialog, Mended 3/7 in the tracker | 1280×720, 130,927 B |
 
 Captured headlessly from the real game via staging parameters that set up
 camera/state without affecting normal play:
