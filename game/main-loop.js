@@ -1,0 +1,190 @@
+// Kala Archipelago — staging, boot, self-test, and the main frame loop.
+(function () {
+'use strict';
+var G = window.KalaGame;
+if (!G.ctx) return;
+var L = G.L, params = G.params, SCENE = G.SCENE, state = G.state,
+  player = G.player, camera = G.camera, boats = G.boats, NPCS = G.NPCS;
+function stageScene(name) {
+  state.weather = 'clear';
+  if (name === 'cover' || name === 'village') {
+    state.mode = 'play'; state.stage = 2; state.lit = { village: true };
+    state.shells = 7; state.dayT = 0.455; // golden hour
+    state.visited = { village: true, lighthouse: true, turtle: true };
+    state.seen = { gull: true, butterfly: true }; state.lookouts = { village: true };
+    player.x = 1405; player.y = 1748; player.dir = 1; player.face = -0.25;
+    player.moving = true; player.walk = 2.2;
+    camera.x = 1240; camera.y = 1720; camera.zoom = 1;
+    G.toast('The Skiff is yours — sail to Gullspire Rock');
+  } else if (name === 'boat') {
+    state.mode = 'play'; state.stage = 5;
+    state.lit = { village: true, lighthouse: true, atoll: true, volcano: true };
+    state.shells = 13; state.dayT = 0.21;
+    state.visited = { village: true, lighthouse: true, atoll: true, volcano: true, turtle: true };
+    state.seen = { gull: true, turtle: true, jelly: true, crab: true };
+    state.lookouts = { village: true, lighthouse: true, atoll: true };
+    var b = boats[2]; player.inBoat = b;
+    player.x = b.x = 2130; player.y = b.y = 1010; b.a = -0.66; player.face = -0.66; player.dir = 1;
+    state.cargo = { from: 'atoll', to: 'mangrove', goods: 'tide pearls' };
+    state.deliveries = 1;
+    camera.x = 2290; camera.y = 890; camera.zoom = 0.8;
+    G.toast('Riding the Mangrove Current — Verdant Crown ahead');
+  } else if (name === 'map') {
+    state.mode = 'map'; state.stage = 4;
+    state.lit = { village: true, lighthouse: true, atoll: true };
+    state.shells = 8; state.dayT = 0.2;
+    state.visited = { village: true, lighthouse: true, atoll: true, turtle: true };
+    state.seen = { gull: true, crab: true };
+    state.lookouts = { village: true, lighthouse: true, atoll: true };
+    player.x = 1800; player.y = 1420; player.face = -0.6;
+    state.cargo = { from: 'atoll', to: 'volcano', goods: 'tide pearls' };
+    camera.x = player.x; camera.y = player.y; camera.zoom = 1;
+  } else if (name === 'beacon') {
+    state.mode = 'dialog'; state.stage = 7;
+    state.lit = { village: true, lighthouse: true, atoll: true, volcano: true, mangrove: true, ruins: true };
+    state.shells = 19; state.dayT = 0.76; // night
+    state.visited = { village: true, lighthouse: true, atoll: true, volcano: true,
+      mangrove: true, ruins: true, turtle: true };
+    player.x = 2720; player.y = 1935; player.dir = -1; player.face = -Math.PI / 2;
+    state.deliveries = 3;
+    state.seen = { gull: true, turtle: true, jelly: true, butterfly: true, crab: true, moth: true };
+    state.lookouts = { village: true, lighthouse: true, atoll: true, volcano: true, mangrove: true };
+    camera.x = 2720; camera.y = 1845; camera.zoom = 0.94;
+    G.banner('Beacon relit!  6 of 6');
+    state.dialog = { npc: NPCS[7], line: 0, lines: NPCS[7].linesAfter };
+    G.burst(2720, 1750, '#ffd166', 40, 140);
+  } else if (name === 'journal' || name === 'help' || name === 'pause' || name === 'win') {
+    state.mode = name; state.stage = name === 'win' ? 8 : 4;
+    state.lit = { village: true, lighthouse: true, atoll: true };
+    if (name === 'win') state.lit = { village: true, lighthouse: true, atoll: true,
+      volcano: true, mangrove: true, ruins: true };
+    state.shells = 13; state.dayT = 0.2; state.playSeconds = 754;
+    state.visited = { village: true, lighthouse: true, atoll: true, turtle: true };
+    state.seen = { gull: true, turtle: true, crab: true, butterfly: true };
+    state.lookouts = { village: true, lighthouse: true, atoll: true };
+    state.deliveries = 2;
+    player.x = 900; player.y = 1960; camera.x = 962; camera.y = 1852; camera.zoom = 1;
+  } else if (name === 'title') {
+    state.mode = 'title'; state.dayT = 0.4;
+    player.x = 900; player.y = 1960;
+    camera.x = 1010; camera.y = 1820; camera.zoom = 0.92;
+  }
+  for (var i = 0; i < 36; i++) G.update(1 / 60); // settle ambient life
+  if (name === 'boat') { // foam wake
+    for (var wi = 0; wi < 9; wi++) {
+      G.particles.push({ kind: 'wake',
+        x: player.x - Math.cos(player.face) * (34 + wi * 30),
+        y: player.y - Math.sin(player.face) * (34 + wi * 30) + Math.sin(wi * 1.4) * 7,
+        r: 7 + wi * 2.6, t: wi * 0.07, life: 1.15 });
+    }
+    player.moving = true;
+  }
+  if (name === 'beacon') { state.bannerT = 3.2; }
+  if (name === 'cover' || name === 'village' || name === 'boat') { state.toastT = 3.6; }
+}
+var hadSave = false;
+if (SCENE) stageScene(SCENE);
+else {
+  hadSave = G.loadSave();
+  state.mode = 'title';
+  camera.x = L.clamp(player.x + 110, G.W / 2 - 120, L.WORLD.w - G.W / 2 + 120);
+  camera.y = L.clamp(player.y - 140, G.H / 2 - 100, L.WORLD.h - G.H / 2 + 100);
+  if (!hadSave) { player.x = 900; player.y = 1960; camera.x = 1010; camera.y = 1820; }
+}
+window.__kala = { state, player, boats, interact: G.interact,
+  lightBeacon: G.lightBeacon, fastTravel: G.fastTravel, logic: L, version: '3.0.0' };
+if (params.get('test') === '1') runSelfTest();
+function runSelfTest() {
+  var results = [];
+  function check(name, cond) { results.push((cond ? 'PASS' : 'FAIL') + ' ' + name); }
+  try {
+    G.newGame(); state.mode = 'play';
+    player.x = L.ELDER.x + 40; player.y = L.ELDER.y;
+    G.interact(); check('dialog opens with Mara', state.mode === 'dialog');
+    var guard = 0;
+    while (state.mode === 'dialog' && guard++ < 8) G.advanceDialog();
+    check('quest advances after Mara', state.stage === 1);
+    L.BEACONS.forEach(function (b) {
+      player.inBoat = null; player.x = b.x + 30; player.y = b.y + 30;
+      G.interact();
+    });
+    check('all six beacons lit', Object.keys(state.lit).length === 6);
+    check('stage reaches return-to-Mara', state.stage === 7);
+    var dock = L.dockPoint(L.ISLANDS[0]);
+    player.x = dock.x; player.y = dock.y;
+    G.interact(); check('boards the Skiff at the dock', !!player.inBoat);
+    player.x = player.inBoat.x = L.boatPoint(L.ISLANDS[0]).x;
+    player.y = player.inBoat.y = L.boatPoint(L.ISLANDS[0]).y;
+    G.interact(); check('steps ashore again', !player.inBoat && L.isLand(player.x, player.y));
+    player.x = 900; player.y = 1960; G.keys['w'] = true;
+    for (var i = 0; i < 240; i++) G.update(1 / 60);
+    G.keys['w'] = false;
+    check('walking moves the player and stays on land', player.y < 1960 && L.isLand(player.x, player.y));
+    state.stage = 7; // return to Mara
+    player.x = L.ELDER.x + 40; player.y = L.ELDER.y;
+    G.interact(); guard = 0;
+    while (state.mode === 'dialog' && guard++ < 8) G.advanceDialog();
+    check('win screen after returning to Mara', state.mode === 'win' && state.stage === 8);
+    player.inBoat = null; // fast travel (F)
+    player.x = L.BEACONS[0].x + 30; player.y = L.BEACONS[0].y + 30;
+    G.fastTravel();
+    check('fast travel rides beacon light onward',
+      L.dist(player.x, player.y, L.BEACONS[1].x, L.BEACONS[1].y) < 120);
+    player.inBoat = null; state.cargo = null; state.deliveries = 0;
+    var crate = L.cargoPoint(L.ISLANDS[0]);
+    player.x = crate.x; player.y = crate.y;
+    G.interact();
+    check('cargo loads at the dock', !!state.cargo && state.cargo.to === 'lighthouse');
+    var destCrate = L.cargoPoint(L.islandById(state.cargo.to));
+    player.x = destCrate.x; player.y = destCrate.y; state.hp = 40;
+    G.interact();
+    check('cargo delivers and the harbour feeds you',
+      !state.cargo && state.deliveries === 1 && state.hp === 100);
+    state.mode = 'play'; // current drift
+    player.inBoat = boats[0];
+    player.x = boats[0].x = 1675; player.y = boats[0].y = 1735;
+    var driftX = player.x, driftY = player.y;
+    for (var di = 0; di < 60; di++) G.update(1 / 60);
+    check('current carries the idle Skiff',
+      player.x > driftX + 12 && player.y < driftY - 12);
+    player.inBoat = null;
+    state.shells = 13;
+    check('shell upgrades active in game state',
+      L.upgradesFor(state.shells).sails && L.upgradesFor(state.shells).lantern);
+    check('discovery tracked visited islands', Object.keys(state.visited).length >= 1);
+    player.inBoat = null; state.mode = 'play'; // field guide
+    var crab = G.creatureSpot('crab');
+    player.x = crab.x + 30; player.y = crab.y;
+    G.interact();
+    check('observing a creature stamps the field guide', !!state.seen.crab);
+    var lo = L.lookoutFor('village'); // lookout stamp
+    player.x = lo.x + 20; player.y = lo.y;
+    G.interact();
+    check('lookout charts the island and stamps the journal',
+      !!state.lookouts.village && !!state.visited.village);
+    var wnd = L.windAt(state.time);
+    check('tailwind beats headwind', L.windBoost(wnd, wnd.x, wnd.y) >
+      L.windBoost(wnd, -wnd.x, -wnd.y));
+    G.save(); // save round-trip
+    var back = L.parseSave(localStorage.getItem(G.SAVE_KEY));
+    check('save persists stage and lit beacons', !!back && back.stage === 8 && back.lit.length === 6);
+    check('save persists field guide and lookouts',
+      !!back && back.seen.indexOf('crab') >= 0 && back.lookouts.indexOf('village') >= 0);
+    localStorage.removeItem(G.SAVE_KEY);
+    G.newGame(); state.mode = 'title';
+  } catch (err) {
+    results.push('FAIL exception: ' + err.message);
+  }
+  var div = document.createElement('div');
+  div.id = 'test-results'; div.textContent = results.join('\n');
+  document.body.appendChild(div);
+  document.title = results.some(function (r) { return r.indexOf('FAIL') === 0; }) ? 'KALA TEST FAIL' : 'KALA TEST PASS';
+}
+var lastTs = 0;
+function frame(ts) {
+  var dt = Math.min(0.05, (ts - lastTs) / 1000 || 0.016);
+  lastTs = ts; G.update(dt); G.draw();
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+})();

@@ -1,0 +1,288 @@
+// Kala Archipelago — HUD rendering: quest tracker, compass, minimap, bars, dialog.
+(function () {
+'use strict';
+var G = window.KalaGame;
+if (!G.ctx) return;
+var L = G.L, ctx = G.ctx, state = G.state, player = G.player;
+function panel(x, y, w, h, alpha) {
+  ctx.fillStyle = 'rgba(7,34,52,' + (alpha || 0.86) + ')';
+  G.roundRect(x, y, w, h, 14); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,217,130,0.75)'; ctx.lineWidth = 2;
+  G.roundRect(x, y, w, h, 14); ctx.stroke();
+}
+function wrapText(text, x, y, maxW, lineH) {
+  var words = text.split(' '), line = '', yy = y;
+  for (var i = 0; i < words.length; i++) {
+    var test = line ? line + ' ' + words[i] : words[i];
+    if (ctx.measureText(test).width > maxW && line) {
+      ctx.fillText(line, x, yy); line = words[i]; yy += lineH;
+    } else line = test;
+  }
+  if (line) ctx.fillText(line, x, yy);
+  return yy;
+}
+function dayPhase() {
+  var phase = state.dayT < 0.06 || state.dayT > 0.94 ? 'Dawn'
+    : state.dayT < 0.4 ? 'Day' : state.dayT < 0.58 ? 'Dusk' : 'Night';
+  var wx = state.weather === 'rain' ? ' · Rain' : state.weather === 'cloudy' ? ' · Cloudy' : '';
+  return (phase === 'Night' ? '☾ ' : '☀ ') + phase + wx;
+}
+function drawQuestTracker() {
+  var x = 16, y = 14, w = 384, pad = 16;
+  var quest = L.QUESTS[Math.min(state.stage, 7)];
+  var objective = state.stage >= 8
+    ? 'Free-roam: sail anywhere, find every glow shell.' : quest.text;
+  ctx.font = G.font(600, 18);
+  var words = objective.split(' '), lines = 1, line = '';
+  words.forEach(function (word) {
+    var test = line ? line + ' ' + word : word;
+    if (ctx.measureText(test).width > w - pad * 2 && line) { lines++; line = word; } else line = test;
+  });
+  var h = 34 + 28 + lines * 23 + 14 + 26 + 24 + 12 + (state.cargo ? 24 : 0);
+  panel(x, y, w, h);
+  ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+  ctx.fillStyle = '#ffd166'; ctx.font = G.font(700, 11.5);
+  if ('letterSpacing' in ctx) ctx.letterSpacing = '2.4px';
+  ctx.fillText('KALA ARCHIPELAGO', x + pad, y + 24);
+  if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
+  ctx.textAlign = 'right'; ctx.fillStyle = 'rgba(223,233,242,0.88)';
+  ctx.font = G.font(600, 12.5);
+  ctx.fillText(dayPhase(), x + w - pad, y + 24);
+  ctx.textAlign = 'left'; ctx.fillStyle = '#fff6e0';
+  ctx.font = G.font(700, 21, G.FONT_DISPLAY);
+  ctx.fillText(state.stage >= 8 ? 'The Lantern Isles Shine' : quest.title, x + pad, y + 52);
+  ctx.fillStyle = '#ffe9a8'; ctx.font = G.font(600, 18);
+  var endY = wrapText(objective, x + pad, y + 78, w - pad * 2, 23);
+  var gy = endY + 16;
+  ctx.strokeStyle = 'rgba(255,217,130,0.28)'; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(x + pad, gy); ctx.lineTo(x + w - pad, gy); ctx.stroke();
+  var litN = Object.keys(state.lit).length;
+  for (var i = 0; i < 6; i++) {
+    var px = x + pad + 8 + i * 22, py = gy + 17;
+    if (state.lit[L.BEACONS[i].id]) G.drawStar(px, py, 8, 3.6, '#ffd166', '#a86e10');
+    else G.drawStar(px, py, 8, 3.6, 'rgba(160,175,195,0.45)', 'rgba(220,230,240,0.65)');
+  }
+  ctx.font = G.font(600, 14); ctx.fillStyle = '#dfe9f2';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(litN + ' of 6 beacons lit', x + pad + 142, gy + 18);
+  ctx.textAlign = 'right'; ctx.fillStyle = '#ffe9a8';
+  ctx.fillText('Shells ' + state.shells + '/24', x + w - pad, gy + 18);
+  var up = L.upgradesFor(state.shells);
+  var shortName = { sails: 'Sails', lantern: 'Lantern', boots: 'Boots' };
+  var owned = L.UPGRADES.filter(function (u) { return up[u.id]; })
+    .map(function (u) { return u.icon + ' ' + shortName[u.id]; }).join('   ');
+  ctx.textAlign = 'left'; ctx.font = G.font(600, 13);
+  ctx.fillStyle = owned ? '#a8e3c8' : 'rgba(223,233,242,0.78)';
+  ctx.fillText(owned || ('Next: ' + up.next.icon + ' ' + up.next.name +
+    ' at ' + up.next.shells + ' shells'), x + pad, gy + 42);
+  ctx.textAlign = 'right'; ctx.fillStyle = 'rgba(223,233,242,0.88)';
+  ctx.fillText('Guide ' + L.sightingCount(Object.keys(state.seen)) + '/8 · Isles ' +
+    Object.keys(state.visited).length + '/7', x + w - pad, gy + 42);
+  if (state.cargo) {
+    ctx.textAlign = 'left'; ctx.font = G.font(600, 13.5);
+    ctx.fillStyle = '#ffd166';
+    ctx.fillText('▣ Cargo: ' + state.cargo.goods + ' → ' +
+      L.islandById(state.cargo.to).name.split(' · ')[0], x + pad, gy + 66);
+    ctx.textAlign = 'right'; ctx.fillStyle = 'rgba(223,233,242,0.88)';
+    ctx.fillText('Deliveries ' + state.deliveries, x + w - pad, gy + 66);
+  }
+  ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+}
+function drawCompass() {
+  var w = 300, x = G.W / 2 - w / 2, y = 14;
+  if (G.W < 1180) return; // narrow: skip
+  panel(x, y, w, 32, 0.78);
+  var heading = Math.atan2(Math.cos(player.face), -Math.sin(player.face)); // 0 = north
+  var dirs = [['N', 0], ['NE', 0.785], ['E', 1.571], ['SE', 2.356],
+              ['S', 3.142], ['SW', -2.356], ['W', -1.571], ['NW', -0.785]];
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  var ox = null;
+  if (state.stage < 8) {
+    var obj = L.objectiveFor(state.stage);
+    var oa = Math.atan2(obj.x - player.x, -(obj.y - player.y));
+    var orel = L.clamp(G.shortAngle(oa - heading), -1.02, 1.02);
+    ox = G.W / 2 + orel / 1.25 * (w / 2 - 24);
+    ctx.fillStyle = 'rgba(7,34,52,0.92)';
+    ctx.beginPath(); ctx.arc(ox, y + 16, 10.5, 0, 6.2832); ctx.fill();
+    G.drawStar(ox, y + 16, 8, 3.6, '#ffd166', '#a86e10');
+  }
+  dirs.forEach(function (d) {
+    var rel = G.shortAngle(d[1] - heading);
+    if (Math.abs(rel) > 1.25) return;
+    var cx = G.W / 2 + rel / 1.25 * (w / 2 - 24);
+    if (ox !== null && Math.abs(cx - ox) < 20) return; // star wins
+    ctx.font = d[0].length === 1 ? G.font(700, 15, G.FONT_DISPLAY) : G.font(600, 11.5);
+    ctx.fillStyle = d[0] === 'N' ? '#ff9d7a' : '#dfe9f2';
+    ctx.globalAlpha = 1 - Math.abs(rel) / 1.6;
+    ctx.fillText(d[0], cx, y + 17);
+    ctx.globalAlpha = 1;
+  });
+  ctx.fillStyle = '#ffd166';
+  ctx.beginPath();
+  ctx.moveTo(G.W / 2 - 5, y + 32); ctx.lineTo(G.W / 2 + 5, y + 32); ctx.lineTo(G.W / 2, y + 24);
+  ctx.closePath(); ctx.fill();
+  var wnd = L.windAt(state.time); var wrel = G.shortAngle(Math.atan2(wnd.x, -wnd.y) - heading);
+  ctx.save(); ctx.translate(x + w - 17, y + 16); ctx.rotate(wrel);
+  ctx.strokeStyle = '#b8d97a'; ctx.lineWidth = 2.2; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(0, 7); ctx.lineTo(0, -7);
+  ctx.moveTo(-4, -3); ctx.lineTo(0, -8); ctx.lineTo(4, -3); ctx.stroke(); ctx.restore();
+  ctx.textBaseline = 'alphabetic';
+}
+function drawMinimap() {
+  var w = 232, h = 164, foot = 24;
+  var x = G.W - w - 22, y = 20;
+  panel(x - 6, y - 6, w + 12, h + foot + 12, 0.88);
+  var sx = w / L.WORLD.w, sy = h / L.WORLD.h;
+  ctx.save();
+  G.roundRect(x, y, w, h, 9); ctx.clip();
+  var sea = ctx.createLinearGradient(x, y, x + w, y + h);
+  sea.addColorStop(0, '#0d6d8c'); sea.addColorStop(1, '#083f66');
+  ctx.fillStyle = sea; ctx.fillRect(x, y, w, h);
+  ctx.save(); ctx.translate(x, y); ctx.scale(sx, sy);
+  L.ISLANDS.forEach(function (isl) {
+    G.blobPath(ctx, isl, 1.03);
+    ctx.fillStyle = G.PALETTES[isl.kind].grass; ctx.fill();
+    ctx.strokeStyle = G.PALETTES[isl.kind].sand; ctx.lineWidth = 26; ctx.stroke();
+    if (!state.visited[isl.id]) { // fog until landed
+      G.blobPath(ctx, isl, 1.12);
+      ctx.fillStyle = 'rgba(210,225,238,0.55)'; ctx.fill();
+    }
+  });
+  ctx.restore();
+  if (state.stage < 8) {
+    var pts = L.routeWaypoints(player.x, player.y, state.stage, !!player.inBoat);
+    ctx.strokeStyle = '#ffd166'; ctx.lineWidth = 2.6; ctx.setLineDash([6, 5]);
+    ctx.lineDashOffset = -state.time * 22;
+    ctx.beginPath();
+    pts.forEach(function (p, i) {
+      var mx = x + p.x * sx, my = y + p.y * sy;
+      if (i === 0) ctx.moveTo(mx, my); else ctx.lineTo(mx, my);
+    });
+    ctx.stroke(); ctx.setLineDash([]);
+    var obj = L.objectiveFor(state.stage);
+    G.drawStar(x + obj.x * sx, y + obj.y * sy, 9, 4, '#ffd166', '#a86e10');
+  }
+  L.BEACONS.forEach(function (b) {
+    G.ellipse(ctx, x + b.x * sx, y + b.y * sy, 4, 4, state.lit[b.id] ? '#ffd166' : '#aeb9c4');
+  });
+  if (state.cargo) {
+    var dest = L.cargoPoint(L.islandById(state.cargo.to));
+    ctx.fillStyle = '#ffb03a';
+    ctx.fillRect(x + dest.x * sx - 4.5, y + dest.y * sy - 4.5, 9, 9);
+    ctx.strokeStyle = '#7d4a10'; ctx.lineWidth = 1.6;
+    ctx.strokeRect(x + dest.x * sx - 4.5, y + dest.y * sy - 4.5, 9, 9);
+  }
+  var px = x + player.x * sx, py = y + player.y * sy;
+  ctx.save(); ctx.translate(px, py); ctx.rotate(player.face);
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath(); ctx.moveTo(9, 0); ctx.lineTo(-6, -6); ctx.lineTo(-3, 0); ctx.lineTo(-6, 6); ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = '#08304a'; ctx.lineWidth = 1.6; ctx.stroke();
+  ctx.restore();
+  ctx.restore();
+  ctx.textBaseline = 'middle'; ctx.fillStyle = '#ffe9a8';
+  ctx.font = G.font(700, 13, G.FONT_DISPLAY); ctx.textAlign = 'left';
+  ctx.fillText('N ↑', x + 2, y + h + foot / 2 + 1);
+  ctx.font = G.font(600, 12.5); ctx.fillStyle = 'rgba(223,233,242,0.92)';
+  ctx.textAlign = 'right';
+  ctx.fillText('M — full chart', x + w - 2, y + h + foot / 2 + 1);
+  ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+}
+function drawBars() {
+  var rows = [];
+  if (state.hp < 99.5) rows.push({ label: 'Health', v: state.hp, c: state.hp > 30 ? '#e8544e' : '#ff2e2e' });
+  if (state.stamina < 99.5) rows.push({ label: 'Stamina', v: state.stamina, c: '#4ecb71' });
+  if (!rows.length) return;
+  var x = 16, bw = 150, rh = 22;
+  var y = G.H - 16 - rows.length * rh;
+  ctx.fillStyle = 'rgba(7,34,52,0.82)';
+  G.roundRect(x, y - 4, 76 + bw + 12, rows.length * rh + 8, 10); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,217,130,0.45)'; ctx.lineWidth = 1.2;
+  G.roundRect(x, y - 4, 76 + bw + 12, rows.length * rh + 8, 10); ctx.stroke();
+  rows.forEach(function (r, i) {
+    var ry = y + i * rh + rh / 2;
+    ctx.font = G.font(600, 12.5);
+    ctx.fillStyle = '#dfe9f2'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    ctx.fillText(r.label, x + 12, ry);
+    ctx.fillStyle = 'rgba(255,255,255,0.18)';
+    G.roundRect(x + 76, ry - 4, bw, 8, 4); ctx.fill();
+    if (r.v > 0) {
+      ctx.fillStyle = r.c;
+      G.roundRect(x + 76, ry - 4, Math.max(8, bw * r.v / 100), 8, 4); ctx.fill();
+    }
+  });
+  ctx.textBaseline = 'alphabetic';
+}
+function drawControlsHint() {
+  if (state.stage !== 0 || state.mode !== 'play') return;
+  ctx.font = G.font(600, 13);
+  var hint = 'WASD move · E interact · M chart · H help';
+  var hw = ctx.measureText(hint).width + 28;
+  ctx.fillStyle = 'rgba(7,34,52,0.78)';
+  G.roundRect(G.W - hw - 16, G.H - 44, hw, 28, 14); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,217,130,0.5)'; ctx.lineWidth = 1.2;
+  G.roundRect(G.W - hw - 16, G.H - 44, hw, 28, 14); ctx.stroke();
+  ctx.fillStyle = '#dfe9f2'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText(hint, G.W - hw / 2 - 16, G.H - 29);
+  ctx.textBaseline = 'alphabetic';
+}
+function centrePill(text, centreY, size, weight, colour, stroke) {
+  ctx.font = G.font(weight, size);
+  var w = ctx.measureText(text).width + 40, h = size + 20;
+  ctx.fillStyle = 'rgba(7,34,52,0.90)';
+  G.roundRect(G.W / 2 - w / 2, centreY - h / 2, w, h, h / 2); ctx.fill();
+  ctx.strokeStyle = stroke; ctx.lineWidth = 1.8;
+  G.roundRect(G.W / 2 - w / 2, centreY - h / 2, w, h, h / 2); ctx.stroke();
+  ctx.fillStyle = colour; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText(text, G.W / 2, centreY + 0.5);
+  ctx.textBaseline = 'alphabetic';
+  return h;
+}
+function drawHUD() {
+  drawQuestTracker(); drawCompass(); drawMinimap();
+  drawBars(); drawControlsHint();
+  var promptH = 0;
+  if (state.mode === 'play') {
+    var it = G.nearestInteractable();
+    if (it) promptH = centrePill('E — ' + it.label, G.H - 52, 17, 700, '#fff6e0', '#ffd166');
+  }
+  if (state.toastT > 0 && state.toast) {
+    ctx.globalAlpha = Math.min(1, state.toastT / 0.6);
+    var toastY = promptH ? G.H - 52 - promptH / 2 - 34 : G.H - 52;
+    centrePill(state.toast, toastY, 16, 600, '#ffe9a8', 'rgba(255,217,130,0.65)');
+    ctx.globalAlpha = 1;
+  }
+  if (state.bannerT > 0 && state.banner) {
+    ctx.globalAlpha = Math.min(1, state.bannerT / 0.5);
+    ctx.font = G.font(700, 40, G.FONT_DISPLAY); ctx.textAlign = 'center';
+    ctx.fillStyle = 'rgba(30,18,2,0.75)';
+    ctx.fillText(state.banner, G.W / 2 + 2, 104 + 2);
+    ctx.fillStyle = '#ffd166';
+    ctx.fillText(state.banner, G.W / 2, 104);
+    ctx.globalAlpha = 1;
+  }
+}
+function drawDialog() {
+  var d = state.dialog; if (!d) return;
+  var w = Math.min(760, G.W - 80), x = G.W / 2 - w / 2, y = G.H - 196;
+  panel(x, y, w, 118, 0.93);
+  G.ellipse(ctx, x + 52, y + 56, 34, 34, '#0d4a66');
+  ctx.strokeStyle = '#ffd166'; ctx.lineWidth = 2.4;
+  ctx.beginPath(); ctx.arc(x + 52, y + 56, 34, 0, 6.2832); ctx.stroke();
+  ctx.save();
+  ctx.beginPath(); ctx.arc(x + 52, y + 56, 32, 0, 6.2832); ctx.clip();
+  G.drawPersonAt(x + 52, y + 82, { c: d.npc.c, hat: d.npc.hat }, 1, 0, false, false);
+  ctx.restore();
+  ctx.textAlign = 'left';
+  ctx.fillStyle = '#ffd166';
+  ctx.font = G.font(700, 19, G.FONT_DISPLAY);
+  ctx.fillText(d.npc.name + ' · ' + d.npc.role, x + 104, y + 36);
+  ctx.fillStyle = '#fff6e0';
+  ctx.font = G.font(500, 18);
+  wrapText((d.lines || d.npc.lines)[d.line], x + 104, y + 66, w - 132, 25);
+  ctx.fillStyle = 'rgba(223,233,242,0.85)';
+  ctx.font = G.font(600, 13); ctx.textAlign = 'right';
+  ctx.fillText('E / click ▸  (' + (d.line + 1) + '/' + (d.lines || d.npc.lines).length + ')', x + w - 18, y + 104);
+}
+Object.assign(G, { panel, wrapText, dayPhase, drawQuestTracker, drawCompass,
+  drawMinimap, drawBars, drawControlsHint, centrePill, drawHUD, drawDialog });
+})();

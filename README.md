@@ -79,22 +79,35 @@ main.ts            Build entry (Node 22, stdlib only): copies game/ +
 package.json       ESM marker so Node runs main.ts directly.
 LICENSE            MIT (OSI) license at root.
 game/
-  index.html       Entry page (674 bytes; limit 1 MiB).
+  index.html       Entry page (1,122 bytes; limit 1 MiB). Loads the
+                   classic scripts below in order; no bundler, works
+                   offline from file://.
   style.css        Fullscreen canvas styling.
   logic.js         Pure world logic: islands, beacons, quest chain, routes,
                    collision, day-night, upgrades, fast travel,
                    achievements, strait currents, harbour cargo, save format.
                    No DOM; also require()-able from Node tests.
-  game.js          Rendering (baked terrain + dynamic world), input,
-                   interaction, HUD, map overlay, staging, self-test.
+  state.js         Shared namespace, game state, world population.
+  audio.js         Synthesised sound effects.
+  save.js          Save / load / new game.
+  quest.js         Interaction, beacons, cargo, NPC dialog.
+  input.js         Keyboard and mouse listeners, movement vector.
+  update.js        Per-frame simulation and camera.
+  render-terrain.js Island palettes, baked terrain canvas, scenery shapes.
+  render-actors.js Boats, people, beacons in the world.
+  render-details.js Labels, route, currents, cargo crates, critters.
+  render-world.js  The dynamic world scene and sky tint.
+  render-hud.js    Quest tracker, compass, minimap, dialog box.
+  render-screens.js Title, chart overlay, panels, frame composition.
+  main-loop.js     Screenshot staging, self-test, boot, frame loop.
 screenshots/       Exactly 4 real in-game captures, 1280×720 JPEG, each
                    well under 256 KiB (see table below).
 tests/
   logic.test.cjs    Node tests for the pure logic.
 ```
 
-Total game source = 163,551 bytes (under the 163,840-byte / 160 KiB dossier cap); `game/` is
-4 files, far under the 993-file / 48 MiB limits. No script, image, sound or
+Total game source = 158,715 bytes (under the 163,840-byte / 160 KiB dossier cap); `game/` is
+16 files, far under the 993-file / 48 MiB limits. No script, image, sound or
 font is loaded from outside `game/` (verified by grep: no `http(s)://`,
 CDN or `url(` references).
 
@@ -102,10 +115,10 @@ CDN or `url(` references).
 
 | File | Scene | Size |
 |---|---|---|
-| `screenshots/01-cover.jpg` | Golden-hour Lanternwick dock: character at the cargo crates, moored Skiff, lit village lantern + market, open water, compass, route + minimap + objective, cargo prompt | 1280×720, 148,204 B |
-| `screenshots/02-boat.jpg` | Riding the Mangrove Current between Tideglass Atoll and Verdant Crown: cargo crate on deck, delivery crates + route dots at the dock, chevron current, cargo tracker row | 1280×720, 152,429 B |
-| `screenshots/03-map.jpg` | Full chart: 7 named islands, discovery fog, gold/grey beacons, dashed route via docks, current chevrons, cargo marker, objective star, legend | 1280×720, 94,842 B |
-| `screenshots/04-beacon.jpg` | Night on Nocturne Isle: First Lantern relit (6 of 6 banner), Keeper dialog, lantern glow, stars | 1280×720, 123,812 B |
+| `screenshots/01-cover.jpg` | Golden-hour Lanternwick dock: character at the cargo crates, moored Skiff, lit village lantern + market, open water, compass, route + minimap + objective, cargo prompt | 1280×720, 172,373 B |
+| `screenshots/02-boat.jpg` | Riding the Mangrove Current between Tideglass Atoll and Verdant Crown: cargo crate on deck, delivery crates + route dots at the dock, chevron current, cargo tracker row | 1280×720, 180,254 B |
+| `screenshots/03-map.jpg` | Full chart: 7 named islands, discovery fog, gold/grey beacons, dashed route via docks, current chevrons, cargo marker, objective star, legend | 1280×720, 117,440 B |
+| `screenshots/04-beacon.jpg` | Night on Nocturne Isle: First Lantern relit (6 of 6 banner), Keeper dialog, lantern glow, stars | 1280×720, 141,656 B |
 
 Captured headlessly from the real game via staging parameters that set up
 camera/state without affecting normal play:
