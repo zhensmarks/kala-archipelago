@@ -1,0 +1,8 @@
+{
+  "name": "kala-archipelago",
+  "private": true,
+  "type": "module",
+  "version": "1.0.0",
+  "description": "Kala Archipelago — The Lantern Isles. Offline open-world island adventure.",
+  "license": "MIT"
+}

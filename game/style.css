@@ -1,0 +1,21 @@
+/* Kala Archipelago — fullscreen canvas, no external assets. */
+html, body {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+  overflow: hidden;
+  background: #07304a;
+  font-family: Georgia, 'Times New Roman', serif;
+}
+#game {
+  display: block;
+  width: 100vw;
+  height: 100vh;
+  cursor: crosshair;
+  touch-action: none;
+}
+#fallback {
+  color: #ffe9b8;
+  text-align: center;
+  padding: 20vh 2rem 0;
+}

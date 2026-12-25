@@ -1,0 +1,128 @@
+// Node tests for the pure game logic. Run: node tests/logic.test.cjs
+'use strict';
+const assert = require('node:assert');
+require('../game/logic.js');
+const L = globalThis.KalaLogic; // logic.js is a classic browser script
+
+let passed = 0;
+function check(name, fn) { fn(); passed++; console.log('ok -', name); }
+
+check('every beacon stands on land', () => {
+  for (const b of L.BEACONS) assert.ok(L.isLand(b.x, b.y), b.id + ' not on land');
+});
+check('elder and village plaza are on land, open sea is water', () => {
+  assert.ok(L.isLand(L.ELDER.x, L.ELDER.y));
+  assert.ok(L.isWater(1700, 900), 'channel north of atoll should be sailable');
+  assert.ok(!L.isLand(1700, 900));
+  assert.ok(!L.isWater(900, 1850), 'village centre must block boats');
+});
+check('every island dock boat floats in sailable water', () => {
+  for (const isl of L.ISLANDS) {
+    const p = L.boatPoint(isl);
+    assert.ok(L.isWater(p.x, p.y), isl.id + ' boat point not in water');
+    const d = L.dockPoint(isl);
+    assert.ok(L.dist(d.x, d.y, p.x, p.y) < 120, isl.id + ' dock too far from boat');
+  }
+});
+check('islands do not overlap into one landmass', () => {
+  for (const a of L.ISLANDS) for (const b of L.ISLANDS) {
+    if (a === b) continue;
+    assert.ok(L.ellipseDist(a, b.cx, b.cy) > 1.15, a.id + ' swallows ' + b.id);
+  }
+});
+check('quest chain completes in order and ignores wrong events', () => {
+  let stage = 0;
+  assert.strictEqual(L.advanceQuest(stage, 'light:village'), 0, 'cannot skip elder');
+  stage = L.advanceQuest(stage, 'talk-elder');
+  for (const b of L.BEACONS) {
+    assert.strictEqual(L.objectiveFor(stage).beaconId, b.id);
+    assert.strictEqual(L.advanceQuest(stage, 'light:ruins'), b.id === 'ruins' ? stage + 1 : stage);
+    stage = L.advanceQuest(stage, 'light:' + b.id);
+  }
+  assert.strictEqual(stage, 7);
+  assert.strictEqual(L.litCount(stage), 6);
+  stage = L.advanceQuest(stage, 'talk-elder');
+  assert.strictEqual(stage, 8, 'returning to elder finishes the game');
+});
+check('route on foot to another island goes via docks, boat route is direct', () => {
+  const foot = L.routeWaypoints(900, 1900, 2, false); // village -> lighthouse
+  assert.ok(foot.length >= 4, 'foot route should include dock waypoints');
+  const last = foot[foot.length - 1];
+  assert.strictEqual(last.x, L.BEACONS[1].x);
+  const boat = L.routeWaypoints(1200, 1400, 2, true);
+  assert.strictEqual(boat.length, 2);
+  const same = L.routeWaypoints(900, 1900, 1, false); // village lantern
+  assert.strictEqual(same.length, 2);
+});
+check('stamina drains sprinting and regens resting, clamped 0..100', () => {
+  assert.ok(L.stepStamina(50, true, true, 1) < 50);
+  assert.ok(L.stepStamina(50, false, false, 1) > 50);
+  assert.strictEqual(L.stepStamina(1, true, true, 10), 0);
+  assert.strictEqual(L.stepStamina(99, false, false, 10), 100);
+});
+check('day-night darkness peaks at midnight, zero at noon', () => {
+  assert.strictEqual(L.darkness(0.25), 0);
+  assert.ok(L.darkness(0.75) > 0.55);
+  assert.ok(L.darkness(0.5) > 0.4 && L.darkness(0.5) < 0.7, 'dusk is dim, not black');
+});
+check('seeded RNG is deterministic and in [0,1)', () => {
+  const a = L.mulberry32(42), b = L.mulberry32(42);
+  for (let i = 0; i < 100; i++) { const v = a(); assert.strictEqual(v, b()); assert.ok(v >= 0 && v < 1); }
+});
+check('save round-trips and corrupt saves are rejected', () => {
+  const s = { x: 1234.6, y: 987.2, stage: 4, shells: 9, taken: [1, 5, 9], hp: 73, playSeconds: 612 };
+  const back = L.parseSave(L.serializeSave(s));
+  assert.strictEqual(back.stage, 4); assert.strictEqual(back.shells, 9);
+  assert.deepStrictEqual(back.taken, [1, 5, 9]);
+  assert.strictEqual(L.parseSave('not json'), null);
+  assert.strictEqual(L.parseSave('{"v":2}'), null);
+  assert.strictEqual(L.parseSave(null), null);
+});
+check('shell spawn sampling can always find land (rejection sampling works)', () => {
+  const rng = L.mulberry32(7);
+  let found = 0;
+  for (let i = 0; i < 4000 && found < 24; i++) {
+    const isl = L.ISLANDS[Math.floor(rng() * L.ISLANDS.length)];
+    const x = isl.cx + (rng() * 2 - 1) * isl.rx * 0.9;
+    const y = isl.cy + (rng() * 2 - 1) * isl.ry * 0.9;
+    if (L.isLand(x, y)) found++;
+  }
+  assert.strictEqual(found, 24);
+});
+
+
+// --- v2 systems ---
+check('shell upgrades unlock at 6/12/18 and scale the voyage', () => {
+  const none = L.upgradesFor(0);
+  assert.ok(!none.sails && none.boatSpeed === 1 && none.next.id === 'sails');
+  const mid = L.upgradesFor(12);
+  assert.ok(mid.sails && mid.lantern && !mid.boots);
+  assert.ok(mid.boatSpeed > 1.2 && mid.shellMagnet > 80 && mid.next.id === 'boots');
+  const all = L.upgradesFor(24);
+  assert.ok(all.boots && all.sprintDrain === 0.5 && all.next === null);
+});
+check('fast travel hops between lit beacons and wraps', () => {
+  assert.strictEqual(L.nextLitBeacon(['village'], 'village'), null);
+  assert.strictEqual(L.nextLitBeacon(['village', 'atoll'], 'village').id, 'atoll');
+  assert.strictEqual(L.nextLitBeacon(['village', 'atoll'], 'atoll').id, 'village');
+  assert.strictEqual(L.nextLitBeacon(['village', 'lighthouse', 'ruins'], 'lighthouse').id, 'ruins');
+});
+check('journal achievements derive from voyage stats', () => {
+  const fresh = L.achievementsFor({ lit: 0, shells: 0, visited: 1, won: false });
+  assert.ok(fresh.every(a => !a.done));
+  const done = L.achievementsFor({ lit: 6, shells: 24, visited: 7, won: true });
+  assert.ok(done.every(a => a.done));
+  const mid = L.achievementsFor({ lit: 3, shells: 12, visited: 4, won: false });
+  assert.deepStrictEqual(mid.filter(a => a.done).map(a => a.id),
+    ['first-light', 'halfway', 'shells-12']);
+});
+check('save round-trips visited islands and drops unknown ids', () => {
+  const s = { x: 900, y: 1900, stage: 3, shells: 7, taken: [], lit: ['village'],
+              visited: ['village', 'atoll', 'atlantis'], hp: 90, playSeconds: 60 };
+  const back = L.parseSave(L.serializeSave(s));
+  assert.deepStrictEqual(back.visited, ['village', 'atoll']);
+  const old = L.parseSave('{"v":1,"stage":2,"taken":[]}');
+  assert.deepStrictEqual(old.visited, []);
+});
+
+console.log('\n' + passed + ' tests passed');
