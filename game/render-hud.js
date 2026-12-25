@@ -63,20 +63,24 @@ if (state.lit[L.BEACONS[i].id]) drawStar(px, py, 8, 3.6, GOLD, '#a86e10');
 else drawStar(px, py, 8, 3.6, 'rgba(160,175,195,0.45)', 'rgba(220,230,240,0.65)'); }
 ctx.font = font(600, 14); fill('#dfe9f2');
 ctx.textBaseline = 'middle';
-ctx.fillText(litN + ' of 6 beacons lit', x + pad + 142, gy + 18);
+ctx.fillText(litN + ' of 6 beacons', x + pad + 142, gy + 18);
 ctx.textAlign = 'right'; fill('#ffe9a8');
 ctx.fillText('Shells ' + L.heldShells(state.shells, state.spent) + ' held', x + w - pad, gy + 18);
 var up = L.upgradesFor(L.heldShells(state.shells, state.spent));
 var shortName = { sails: 'Sails', lantern: 'Lantern', boots: 'Boots' };
 var owned = L.UPGRADES.filter(function (u) { return up[u.id]; })
 .map(function (u) { return u.icon + ' ' + shortName[u.id]; }).join('   ');
+var ownedText = owned || ('Next: ' + up.next.icon + ' ' + up.next.name +
+' at ' + up.next.shells + ' shells');
+var guideText = 'Guide ' + L.sightingCount(Object.keys(state.seen)) +
+'/8 · Mended ' + Object.keys(state.restored).length + '/7';
 ctx.textAlign = 'left'; ctx.font = font(600, 13);
+if (ctx.measureText(ownedText).width + ctx.measureText(guideText).width >
+w - pad * 2 - 14) ctx.font = font(600, 11.5);
 fill(owned ? '#a8e3c8' : 'rgba(223,233,242,0.78)');
-ctx.fillText(owned || ('Next: ' + up.next.icon + ' ' + up.next.name +
-' at ' + up.next.shells + ' shells'), x + pad, gy + 42);
+ctx.fillText(ownedText, x + pad, gy + 42);
 ctx.textAlign = 'right'; fill('rgba(223,233,242,0.88)');
-ctx.fillText('Guide ' + L.sightingCount(Object.keys(state.seen)) + '/8 · Mended ' +
-Object.keys(state.restored).length + '/7', x + w - pad, gy + 42);
+ctx.fillText(guideText, x + w - pad, gy + 42);
 if (state.cargo) {
 ctx.textAlign = 'left'; ctx.font = font(600, 13.5);
 fill(GOLD);
@@ -139,6 +143,10 @@ ctx.save(); ctx.translate(x, y); ctx.scale(sx, sy);
 L.ISLANDS.forEach(function (isl) {
 G.blobPath(ctx, isl, 1.03);
 fill(G.PALETTES[isl.kind].grass); ctx.fill();
+// Chart reads the transformation: relit isles gold, dark isles grey.
+if (L.beaconById(isl.id)) {
+fill(state.lit[isl.id] ? 'rgba(255,209,102,0.34)' : 'rgba(62,76,98,0.62)');
+ctx.fill(); }
 pen(G.PALETTES[isl.kind].sand, 26); ctx.stroke();
 if (!state.visited[isl.id]) { // fog until landed
 G.blobPath(ctx, isl, 1.12);
@@ -156,7 +164,9 @@ ctx.stroke(); ctx.setLineDash([]);
 var obj = L.objectiveFor(state.stage);
 drawStar(x + obj.x * sx, y + obj.y * sy, 9, 4, GOLD, '#a86e10'); }
 L.BEACONS.forEach(function (b) {
-ellipse(ctx, x + b.x * sx, y + b.y * sy, 4, 4, state.lit[b.id] ? GOLD : '#aeb9c4'); });
+ellipse(ctx, x + b.x * sx, y + b.y * sy, 5.5, 5.5, state.lit[b.id] ? GOLD : '#8d99a8');
+pen(state.lit[b.id] ? '#a86e10' : '#39434f', 1.6);
+beginPath(); ctx.arc(x + b.x * sx, y + b.y * sy, 5.5, 0, 6.2832); ctx.stroke(); });
 if (state.cargo) {
 var dest = L.cargoPoint(L.islandById(state.cargo.to));
 fill('#ffb03a');
@@ -240,7 +250,38 @@ fill('rgba(30,18,2,0.75)');
 ctx.fillText(state.banner, G.W / 2 + 2, 104 + 2);
 fill(GOLD);
 ctx.fillText(state.banner, G.W / 2, 104);
-ctx.globalAlpha = 1; } }
+ctx.globalAlpha = 1; }
+if (state.chapterT > 0 && state.chapter) drawChapter(); }
+function drawChapter() {
+// Big restoration chapter card: letterspaced display title + gold rules.
+var a = Math.min(1, state.chapterT / 0.6, (4.2 - state.chapterT) / 0.35 + 0.2);
+ctx.globalAlpha = Math.max(0, a);
+ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
+if ('letterSpacing' in ctx) ctx.letterSpacing = '3px';
+ctx.font = font(700, 40, G.FONT_DISPLAY);
+var tw = ctx.measureText(state.chapter).width;
+var cx = G.W / 2 + 84; // clear of the quest tracker at top-left
+fill('rgba(4,20,32,0.40)'); // cinematic band masks world labels behind
+roundRect(cx - tw / 2 - 30, 78, tw + 60, 124, 18); ctx.fill();
+fill('rgba(4,20,32,0.72)');
+ctx.fillText(state.chapter, cx + 3, 141);
+fill('#ffe9a8');
+ctx.fillText(state.chapter, cx, 138);
+if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
+var ry = 158, half = tw / 2 - 6;
+pen('rgba(255,209,102,0.9)', 2.4); ctx.lineCap = 'round';
+beginPath();
+ctx.moveTo(cx - half, ry); ctx.lineTo(cx - 14, ry);
+ctx.moveTo(cx + 14, ry); ctx.lineTo(cx + half, ry);
+ctx.stroke();
+drawStar(cx, ry, 9, 4, GOLD, '#a86e10');
+if (state.chapterSub) {
+ctx.font = font(600, 19);
+fill('rgba(4,20,32,0.72)');
+ctx.fillText(state.chapterSub, cx + 2, 188);
+fill('#fff6e0');
+ctx.fillText(state.chapterSub, cx, 186); }
+ctx.globalAlpha = 1; }
 function drawDialog() {
 var d = state.dialog; if (!d) return;
 var w = Math.min(760, G.W - 80), x = G.W / 2 - w / 2, y = G.H - 196;

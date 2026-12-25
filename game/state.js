@@ -24,6 +24,7 @@ var state = {
   stage: 0, shells: 0, taken: {}, lit: {}, hp: 100, stamina: 100,
   dayT: 0.16, weather: 'clear', weatherT: 50, // dayT: 0 dawn, .25 noon, .5 dusk
   time: 0, playSeconds: 0, toast: '', toastT: 0, banner: '', bannerT: 0,
+  chapter: '', chapterSub: '', chapterT: 0, currentsSeen: {},
   dialog: null, hurtT: 0, won: false, clickTarget: null, muted: false,
   visited: { village: true }, hopT: 0, shakeT: 0, cargo: null, deliveries: 0,
   currentId: '', seen: {}, lookouts: {}, spent: 0, restored: {}, errands: {}

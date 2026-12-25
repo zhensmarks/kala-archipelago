@@ -12,8 +12,10 @@ bounty **"Make the best open world game"** ($175 pool, 50 paid places,
 winner $35, no entry fee; deadline Sunday 27 Dec 2026 07:00 WIB; blind
 rounds 25 Dec 19:00 and 26 Dec 13:00 WIB).
 
-> A storm snuffed out the six beacons of the Lantern Isles. Walk the shores,
-> sail the straits, and relight them — island by island, lantern by lantern.
+> This is not a delivery game: it is about relighting a darkened
+> archipelago. A storm snuffed out the six beacons of the Lantern Isles —
+> walk the shores, sail the straits, and restore the isles island by
+> island, lantern by lantern, until the whole chart burns gold again.
 
 What sets this archipelago apart is the sea itself: six named **strait
 currents** (teal chevron ribbons on the water and the chart) really carry
@@ -126,7 +128,7 @@ tests/
   logic.test.cjs    Node tests for the pure logic.
 ```
 
-Total game source = 160,529 bytes (under the 163,840-byte / 160 KiB dossier cap); `game/` is
+Total game source = 163,263 bytes (under the 163,840-byte / 160 KiB dossier cap); `game/` is
 16 files, far under the 993-file / 48 MiB limits. No script, image, sound or
 font is loaded from outside `game/` (verified by grep: no `http(s)://`,
 CDN or `url(` references).
@@ -135,10 +137,10 @@ CDN or `url(` references).
 
 | File | Scene | Size |
 |---|---|---|
-| `screenshots/01-cover.jpg` | Dusk in the Cinder Current: Skiff under full sail mid-strait between Cinderpeak and Tideglass Atoll, teal current chevrons + wind ribbons, golden route dots to the objective, beacon pillar, minimap, tracker (Guide 5/8, Mended 3/7, cargo + errand rows) | 1280×720, 134,144 B |
-| `screenshots/02-boat.jpg` | Currents + wind: riding the Mangrove Current with a north-east wind toward Verdant Crown, cargo crate on deck, Drowned Gate pillar astern, turtle and jellyfish in the strait | 1280×720, 159,434 B |
-| `screenshots/03-guide.jpg` | Field guide + lookout: observing the Ember Kid on Cinderpeak under its lookout post, lava pools, Ashen Beacon, old-lantern restore prompt, errand tracker row | 1280×720, 157,981 B |
-| `screenshots/04-beacon.jpg` | Restoration at night on Nocturne Isle: First Lantern relit (6 of 6 banner, light pillar), mended star lanterns, Keeper dialog, Mended 3/7 in the tracker | 1280×720, 130,927 B |
+| `screenshots/01-cover.jpg` | Transformation frame: storm-dark sea, relit Gullspire lighthouse beaming gold at left, dark Cinderpeak smoking above, dark Tideglass at right, chapter card "RELIGHT THE BEACONS — 2 of 6", minimap gold vs grey isles | 1280×720, 127,427 B |
+| `screenshots/02-boat.jpg` | "SAIL THE CURRENTS" chapter card: riding the Mangrove Current with a north-east wind toward Verdant Crown, cargo crate on deck, Drowned Gate pillar astern | 1280×720, 159,924 B |
+| `screenshots/03-guide.jpg` | "FIELD GUIDE 5/8" chapter card: observing the Ember Kid on Cinderpeak under its lookout post, lava pools, Ashen Beacon, old-lantern restore prompt | 1280×720, 156,713 B |
+| `screenshots/04-beacon.jpg` | "RESTORE THE ISLES 3/7" chapter card: restoration at night on Nocturne Isle, First Lantern relit, mended star lanterns, Keeper dialog | 1280×720, 128,860 B |
 
 Captured headlessly from the real game via staging parameters that set up
 camera/state without affecting normal play:

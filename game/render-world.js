@@ -57,9 +57,9 @@ ctx.setLineDash([]); });
 clouds.forEach(function (c) {
 if (!onScreen(c.x, c.y, 340)) return;
 var cs = toScreen(c.x, c.y);
-fill(state.weather === 'clear' ? 'rgba(8,40,60,0.13)' : 'rgba(8,40,60,0.24)');
-beginPath(); ctx.ellipse(cs.x, cs.y, 190 * c.s, 62 * c.s, 0, 0, 6.2832); ctx.fill(); beginPath();
-ctx.ellipse(cs.x + 90 * c.s, cs.y + 18, 130 * c.s, 46 * c.s, 0, 0, 6.2832); ctx.fill(); });
+fill(state.weather === 'clear' ? 'rgba(8,40,60,0.10)' : 'rgba(8,40,60,0.15)');
+beginPath(); ctx.ellipse(cs.x, cs.y, 150 * c.s, 50 * c.s, 0, 0, 6.2832); ctx.fill(); beginPath();
+ctx.ellipse(cs.x + 72 * c.s, cs.y + 15, 102 * c.s, 38 * c.s, 0, 0, 6.2832); ctx.fill(); });
 G.drawCurrents(); G.drawWaterGlitter(); G.drawCargoCrates(); G.drawWindRibbons();
 if (state.mode === 'play' || state.mode === 'dialog') G.drawRoute();
 var darkNow = L.darkness(state.dayT);
@@ -263,8 +263,8 @@ ctx.stroke(); }
 clouds.forEach(function (c) {
 if (!onScreen(c.x, c.y, 380)) return;
 var cs = toScreen(c.x, c.y);
-fill(state.weather === 'clear' ? 'rgba(255,255,255,0.16)' : 'rgba(230,238,245,0.30)');
-beginPath(); ctx.ellipse(cs.x, cs.y - 30, 170 * c.s, 44 * c.s, 0, 0, 6.2832); ctx.fill(); beginPath();
-ctx.ellipse(cs.x + 80 * c.s, cs.y - 52, 110 * c.s, 36 * c.s, 0, 0, 6.2832); ctx.fill(); }); }
+fill(state.weather === 'clear' ? 'rgba(255,255,255,0.12)' : 'rgba(230,238,245,0.16)');
+beginPath(); ctx.ellipse(cs.x, cs.y - 30, 128 * c.s, 34 * c.s, 0, 0, 6.2832); ctx.fill(); beginPath();
+ctx.ellipse(cs.x + 62 * c.s, cs.y - 46, 84 * c.s, 28 * c.s, 0, 0, 6.2832); ctx.fill(); }); }
 Object.assign(G, { drawWorld, drawSkyTint });
 })();

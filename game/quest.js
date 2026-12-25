@@ -9,6 +9,11 @@ function screenToWorld(sx, sy) {
 }
 function toast(msg) { state.toast = msg; state.toastT = 3.6; }
 function banner(msg) { state.banner = msg; state.bannerT = 3.2; }
+// Chapter card: the big system title shown at restoration moments.
+function chapter(title, sub) {
+  state.chapter = title; state.chapterSub = sub || ''; state.chapterT = 4.2;
+  state.bannerT = 0;
+}
 function spawnRing(x, y) { G.particles.push({ kind: 'ring', x, y, t: 0, life: 0.6 }); }
 function burst(x, y, colour, n, speed) {
   for (var i = 0; i < n; i++) {
@@ -100,7 +105,8 @@ function interact() {
           state.deliveries + (state.deliveries === 3 ? ' · Harbour Runner!' : ''));
   } else if (it.kind === 'observe') { state.seen[it.creature.id] = true;
   var nSeen = L.sightingCount(Object.keys(state.seen));
-  burst(it.spot.x, it.spot.y - 18, '#c9f2c0', 26, 95); G.chime([880, 1174]); banner(it.creature.name);
+  burst(it.spot.x, it.spot.y - 18, '#c9f2c0', 26, 95); G.chime([880, 1174]);
+  chapter('FIELD GUIDE', nSeen + '/8 · ' + it.creature.name);
   toast('Field guide: ' + it.creature.name + ' of ' + it.creature.habitat +
   ' — ' + nSeen + ' of 8 observed' + (nSeen === 4 ? ' · Field Naturalist!' : '') +
   (it.creature.id === 'moth' && state.errands['pip-moth'] === 1
@@ -116,7 +122,8 @@ function interact() {
     } else { state.spent += L.RESTORE_COST; state.restored[rs.island] = true;
       var nMended = Object.keys(state.restored).length;
       burst(rs.x, rs.y - 46, '#ffd166', 46, 140); burst(rs.x, rs.y - 20, '#ff8fab', 24, 90);
-      spawnRing(rs.x, rs.y + 8); G.fanfare(); banner('Lanterns restored!  ' + nMended + ' of 7');
+      spawnRing(rs.x, rs.y + 8); G.fanfare();
+      chapter('RESTORE THE ISLES', nMended + '/7 · ' + rs.name);
       toast('The ' + rs.name + ' glow again — mended for good. ' +
         L.heldShells(state.shells, state.spent) + ' shells still in hand' +
         (rs.island === 'lighthouse' && state.errands['ivo-lanterns'] === 1
@@ -157,7 +164,8 @@ function lightBeacon(beacon, index) {
   state.shakeT = 0.35; G.fanfare();
   var before = state.stage;
   state.stage = L.advanceQuest(state.stage, 'light:' + beacon.id); catchUpQuest();
-  banner('Beacon relit!  ' + Object.keys(state.lit).length + ' of 6');
+  chapter('RELIGHT THE BEACONS',
+    Object.keys(state.lit).length + ' of 6 · ' + beacon.name);
   if (state.stage !== before) {
     toast(state.stage >= 7 ? 'All six beacons burn! Return to Mara.' : 'New objective: ' + L.QUESTS[state.stage].text);
   } else toast(beacon.name + ' lit early — the isles notice.');
@@ -246,7 +254,7 @@ function closeDialog() {
     G.save();
   }
 }
-Object.assign(G, { screenToWorld, toast, banner, spawnRing, burst, nearestCreature, errandStats,
+Object.assign(G, { screenToWorld, toast, banner, chapter, spawnRing, burst, nearestCreature, errandStats,
   nearestInteractable, interact, fastTravel, catchUpQuest, lightBeacon, openDialog,
   advanceDialog, closeDialog });
 })();

@@ -18,6 +18,7 @@
   function update(dt) {
     state.time += dt;
     if (state.toastT > 0) state.toastT -= dt; if (state.bannerT > 0) state.bannerT -= dt;
+    if (state.chapterT > 0) state.chapterT -= dt;
     // Ambient on title too.
     birds.forEach(function (b) {
       b.x += Math.cos(b.a) * b.v * dt; b.y += Math.sin(b.a) * b.v * dt; b.flap += dt * 9;
@@ -102,6 +103,10 @@
     var current = player.inBoat ? L.currentAt(player.x, player.y) : null;
     if (current && current.id !== state.currentId) {
       G.toast('The ' + current.name + ' takes the Skiff — ride it!');
+      if (!state.currentsSeen[current.id]) { // first ride of each current
+        state.currentsSeen[current.id] = true;
+        G.chapter('SAIL THE CURRENTS', current.name);
+      }
     }
     state.currentId = current ? current.id : '';
     if (current && player.moving) { speed *= 1 + (iv.x * current.ux + iv.y * current.uy) * 0.3; }

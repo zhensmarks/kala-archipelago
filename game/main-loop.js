@@ -8,23 +8,24 @@ var L = G.L, params = G.params, SCENE = G.SCENE, state = G.state,
 function stageScene(name) {
   state.weather = 'clear';
   if (name === 'cover' || name === 'village') {
-    // Open strait at dusk: current chevrons + wind ribbons carry the Skiff
-    // between smoking Cinderpeak and Tideglass Atoll, route dots ahead.
-    state.mode = 'play'; state.stage = 5;
-    state.lit = { village: true, lighthouse: true, atoll: true, volcano: true };
-    state.shells = 19; state.spent = 4;
-    state.restored = { village: true, lighthouse: true, atoll: true }; state.dayT = 0.455;
-    state.visited = { village: true, lighthouse: true, atoll: true, volcano: true, turtle: true };
-    state.seen = { gull: true, turtle: true, jelly: true, crab: true, butterfly: true };
-    state.lookouts = { village: true, lighthouse: true, atoll: true, volcano: true };
-    state.errands = { 'pip-moth': 1 };
+    // Transformation frame: storm-dark sea in the foreground, the relit
+    // Gullspire lighthouse beaming gold at left, dark Cinderpeak still
+    // smoking at right — the archipelago half relit, half dark.
+    state.mode = 'play'; state.stage = 3; state.weather = 'rain';
+    state.time = 10.33; // lighthouse beam thrown north-east, diagonal
+    state.lit = { village: true, lighthouse: true };
+    state.shells = 13; state.spent = 2;
+    state.restored = { village: true }; state.dayT = 0.56;
+    state.visited = { village: true, lighthouse: true, turtle: true };
+    state.seen = { gull: true, turtle: true, jelly: true };
+    state.lookouts = { village: true, lighthouse: true };
     var cb = boats[2]; player.inBoat = cb;
-    player.x = cb.x = 1560; player.y = cb.y = 890;
-    cb.a = 1.15; player.face = 1.15; player.dir = 1; player.moving = true;
-    state.cargo = { from: 'volcano', to: 'mangrove', goods: 'ember stones' };
-    state.deliveries = 2;
-    camera.x = 1620; camera.y = 900; camera.zoom = 0.74;
-    G.toast('Cinder Current + south-east wind — full sail!');
+    player.x = cb.x = 820; player.y = cb.y = 1280;
+    cb.a = -0.62; player.face = -0.62; player.dir = 1; player.moving = true;
+    state.cargo = null; state.deliveries = 1;
+    camera.x = 760; camera.y = 860; camera.zoom = 0.54;
+    G.chapter('RELIGHT THE BEACONS', '2 of 6 · the isles are still dark');
+    G.toast('Storm squall — the sail pulls hard!');
   } else if (name === 'boat') {
     // Currents + wind system: mid-strait, both pushing the same way.
     state.mode = 'play'; state.stage = 5; state.time = 221; // wind veered north-east
@@ -39,6 +40,7 @@ function stageScene(name) {
     state.cargo = { from: 'atoll', to: 'mangrove', goods: 'tide pearls' };
     state.deliveries = 1;
     camera.x = 2220; camera.y = 930; camera.zoom = 0.78;
+    G.chapter('SAIL THE CURRENTS', 'Mangrove Current + north-east wind');
     G.toast('Mangrove Current + north-east wind — full sail!');
   } else if (name === 'guide' || name === 'map') {
     // Field guide + lookout: observe the Ember Kid under Cinderpeak's post.
@@ -46,11 +48,12 @@ function stageScene(name) {
     state.lit = { village: true, lighthouse: true, atoll: true };
     state.shells = 13; state.spent = 2; state.restored = { village: true }; state.dayT = 0.2;
     state.visited = { village: true, lighthouse: true, atoll: true, volcano: true, turtle: true };
-    state.seen = { gull: true, turtle: true, crab: true, butterfly: true };
+    state.seen = { gull: true, turtle: true, crab: true, butterfly: true, jelly: true };
     state.lookouts = { village: true, lighthouse: true, volcano: true };
     state.errands = { 'sella-ember': 1 };
     player.x = 792; player.y = 548; player.dir = -1; player.face = -2.2;
     camera.x = 860; camera.y = 520; camera.zoom = 0.92;
+    G.chapter('FIELD GUIDE', '5/8 · the Ember Kid is near');
     G.toast('Lookout stamped — Cinderpeak charted ✦');
   } else if (name === 'beacon') {
     // Restoration + errands at night: mended star lanterns, Keeper, pillar.
@@ -67,7 +70,7 @@ function stageScene(name) {
     state.seen = { gull: true, turtle: true, jelly: true, butterfly: true, crab: true, moth: true };
     state.lookouts = { village: true, lighthouse: true, atoll: true, volcano: true, mangrove: true };
     camera.x = 2620; camera.y = 1830; camera.zoom = 0.8;
-    G.banner('Beacon relit!  6 of 6');
+    G.chapter('RESTORE THE ISLES', '3/7 · all six beacons relit');
     G.openDialog(NPCS[7]); // linesAfter + mended-lantern reaction, as in play
     G.burst(2720, 1750, '#ffd166', 40, 140);
   } else if (name === 'journal' || name === 'help' || name === 'pause' || name === 'win') {
@@ -90,18 +93,27 @@ function stageScene(name) {
   for (var i = 0; i < 36; i++) G.update(1 / 60); // settle ambient life
   // Re-pin framing: currents/camera drift during settle must not move the shot.
   if (name === 'cover') {
-    player.x = player.inBoat.x = 1560; player.y = player.inBoat.y = 890;
-    camera.x = 1620; camera.y = 900; camera.zoom = 0.74;
-    G.toast('Cinder Current + south-east wind — full sail!');
+    player.x = player.inBoat.x = 820; player.y = player.inBoat.y = 1280;
+    camera.x = 760; camera.y = 860; camera.zoom = 0.54;
+    state.time = 10.33;
+    G.chapter('RELIGHT THE BEACONS', '2 of 6 · the isles are still dark');
+    state.chapterT = 4.0;
+    G.toast('Storm squall — the sail pulls hard!');
   } else if (name === 'boat') {
     player.x = player.inBoat.x = 2100; player.y = player.inBoat.y = 1030;
     camera.x = 2220; camera.y = 930; camera.zoom = 0.78;
+    G.chapter('SAIL THE CURRENTS', 'Mangrove Current + north-east wind');
+    state.chapterT = 4.0;
     G.toast('Mangrove Current + north-east wind — full sail!');
   } else if (name === 'guide') {
     player.x = 792; player.y = 548; camera.x = 860; camera.y = 520; camera.zoom = 0.92;
+    G.chapter('FIELD GUIDE', '5/8 · the Ember Kid is near');
+    state.chapterT = 4.0;
     G.toast('Lookout stamped — Cinderpeak charted ✦');
   } else if (name === 'beacon') {
     player.x = 2585; player.y = 1985; camera.x = 2620; camera.y = 1830; camera.zoom = 0.8;
+    G.chapter('RESTORE THE ISLES', '3/7 · all six beacons relit');
+    state.chapterT = 4.0;
   }
   if (name === 'boat' || name === 'cover') { // foam wake
     for (var wi = 0; wi < 9; wi++) {
@@ -112,7 +124,7 @@ function stageScene(name) {
     }
     player.moving = true;
   }
-  if (name === 'beacon') { state.bannerT = 3.2; }
+
   if (name === 'cover' || name === 'village' || name === 'boat' || name === 'guide') { state.toastT = 3.6; }
 }
 var hadSave = false;
