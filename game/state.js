@@ -8,6 +8,11 @@ if (!ctx) { document.getElementById('fallback').hidden = false; window.KalaGame 
 var params = new URLSearchParams(location.search);
 var SCENE = params.get('scene') || ''; // staging cover|village|boat|map|beacon
 var W = 1280, H = 800, G;
+var GOLD = '#ffd166';
+function fill(colour) { ctx.fillStyle = colour; }
+function pen(colour, width) { ctx.strokeStyle = colour; if (width) ctx.lineWidth = width; }
+function beginPath() { ctx.beginPath(); }
+function rgba(r, g, b, a) { return 'rgba(' + r + ',' + g + ',' + b + ',' + a + ')'; }
 function resize() {
   W = window.innerWidth; H = window.innerHeight; canvas.width = W; canvas.height = H;
   if (G) { G.W = W; G.H = H; }
@@ -132,5 +137,5 @@ var trees = [], rocks = [], flowers = [];
   butterflies.forEach(function (bf, i) {
     var f = flowers[(i * 37) % Math.max(1, flowers.length)] || { x: 900, y: 1850 };
     bf.hx = bf.x = f.x; bf.hy = bf.y = f.y; }); })();
-window.KalaGame = G = { L, canvas, ctx, params, SCENE, W, H, SAVE_KEY, state, player, camera, mouse, keys, particles, birds, clouds, stars, rngAmbient, turtles, butterflies, LANTERNS, critters, creatureSpot, HOUSES, STALLS, NPCS, boats, npcBoat, LAVA, jellies, shells, trees, rocks, flowers, labelQueue: [], audioUnlocked: false };
+window.KalaGame = G = { L, canvas, ctx, params, SCENE, W, H, SAVE_KEY, state, player, camera, mouse, keys, particles, birds, clouds, stars, rngAmbient, turtles, butterflies, LANTERNS, critters, creatureSpot, HOUSES, STALLS, NPCS, boats, npcBoat, LAVA, jellies, shells, trees, rocks, flowers, labelQueue: [], audioUnlocked: false, GOLD, fill, pen, beginPath, rgba };
 })();
