@@ -44,15 +44,19 @@ check('quest chain completes in order and ignores wrong events', () => {
   stage = L.advanceQuest(stage, 'talk-elder');
   assert.strictEqual(stage, 8, 'returning to elder finishes the game');
 });
-check('route on foot to another island goes via docks, boat route is direct', () => {
+check('routes go via docks on foot and by boat, never across land', () => {
   const foot = L.routeWaypoints(900, 1900, 2, false); // village -> lighthouse
   assert.ok(foot.length >= 4, 'foot route should include dock waypoints');
   const last = foot[foot.length - 1];
   assert.strictEqual(last.x, L.BEACONS[1].x);
   const boat = L.routeWaypoints(1200, 1400, 2, true);
-  assert.strictEqual(boat.length, 2);
+  assert.strictEqual(boat.length, 3, 'boat route lands at the target dock first');
+  assert.ok(Math.abs(boat[1].x - L.dockPoint(L.ISLANDS[1]).x) < 1);
   const same = L.routeWaypoints(900, 1900, 1, false); // village lantern
   assert.strictEqual(same.length, 2);
+  const local = L.routeWaypoints(1405, 1748, 2, false, true);
+  assert.strictEqual(local.length, 2, 'in-world route ends at own dock');
+  assert.ok(Math.abs(local[1].x - L.dockPoint(L.ISLANDS[0]).x) < 1);
 });
 check('stamina drains sprinting and regens resting, clamped 0..100', () => {
   assert.ok(L.stepStamina(50, true, true, 1) < 50);
@@ -110,7 +114,7 @@ check('fast travel hops between lit beacons and wraps', () => {
 check('journal achievements derive from voyage stats', () => {
   const fresh = L.achievementsFor({ lit: 0, shells: 0, visited: 1, won: false });
   assert.ok(fresh.every(a => !a.done));
-  const done = L.achievementsFor({ lit: 6, shells: 24, visited: 7, won: true });
+  const done = L.achievementsFor({ lit: 6, shells: 24, visited: 7, won: true, deliveries: 3 });
   assert.ok(done.every(a => a.done));
   const mid = L.achievementsFor({ lit: 3, shells: 12, visited: 4, won: false });
   assert.deepStrictEqual(mid.filter(a => a.done).map(a => a.id),
@@ -123,6 +127,47 @@ check('save round-trips visited islands and drops unknown ids', () => {
   assert.deepStrictEqual(back.visited, ['village', 'atoll']);
   const old = L.parseSave('{"v":1,"stage":2,"taken":[]}');
   assert.deepStrictEqual(old.visited, []);
+});
+
+
+// --- strait currents + harbour cargo ---
+check('currents push along their ribbon and fade at the edge', () => {
+  for (const cur of L.CURRENTS) {
+    const mx = (cur.x1 + cur.x2) / 2, my = (cur.y1 + cur.y2) / 2;
+    const at = L.currentAt(mx, my);
+    assert.ok(at && at.id === cur.id, cur.id + ' centre should drift');
+    assert.ok(at.mag > cur.speed * 0.9, cur.id + ' centre near full speed');
+    const dx = cur.x2 - cur.x1, dy = cur.y2 - cur.y1, len = Math.hypot(dx, dy);
+    assert.ok(Math.abs(at.ux - dx / len) < 1e-9 && Math.abs(at.uy - dy / len) < 1e-9);
+  }
+  assert.strictEqual(L.currentAt(900, 1850), null, 'village plaza has no current');
+  assert.strictEqual(L.currentAt(1700, 900), null, 'open channel north of atoll is calm');
+});
+check('cargo offers rotate destinations and crates stand on land', () => {
+  const seen = new Set();
+  for (let d = 0; d < 6; d++) {
+    const offer = L.cargoOffer('village', d);
+    assert.ok(offer.to !== 'village' && offer.goods === 'lantern oil');
+    seen.add(offer.to);
+  }
+  assert.strictEqual(seen.size, 6, 'six deliveries visit every other isle');
+  for (const isl of L.ISLANDS) {
+    const p = L.cargoPoint(isl);
+    assert.ok(L.isLand(p.x, p.y), isl.id + ' cargo crates must stand on land');
+    assert.ok(L.cargoOffer(isl.id, 0).goods, isl.id + ' has goods');
+  }
+  assert.strictEqual(L.cargoOffer('atlantis', 0), null);
+});
+check('save round-trips cargo and deliveries, drops bogus cargo', () => {
+  const s = { x: 900, y: 1900, stage: 3, shells: 7, taken: [], lit: ['village'],
+              visited: ['village'], hp: 90, playSeconds: 60, deliveries: 2,
+              cargo: { from: 'village', to: 'atoll', goods: 'lantern oil' } };
+  const back = L.parseSave(L.serializeSave(s));
+  assert.strictEqual(back.deliveries, 2);
+  assert.deepStrictEqual(back.cargo, s.cargo);
+  const bogus = L.parseSave(JSON.stringify({ v: 1, stage: 1, taken: [],
+    cargo: { from: 'village', to: 'village' } }));
+  assert.strictEqual(bogus.cargo, null);
 });
 
 console.log('\n' + passed + ' tests passed');

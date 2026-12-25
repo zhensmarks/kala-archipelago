@@ -23,7 +23,7 @@ network, no dependencies, no external assets — everything is drawn in code).
 | Control | Action |
 |---|---|
 | WASD / Arrow keys / click | Walk and sail |
-| E | Talk, board the Skiff, step ashore, relight beacons |
+| E | Talk, board the Skiff, step ashore, relight beacons, load/deliver cargo |
 | Shift | Sprint (watch stamina) |
 | M | Chart of the Lantern Isles (full map, fog lifts as you explore) |
 | F | Ride a lit beacon's light to the next lit beacon (fast travel) |
@@ -37,7 +37,7 @@ Ashen Beacon → light the Mother Mangrove on Verdant Crown → wake the First
 Lantern on Nocturne Isle → return to Mara. Beacons can also be lit out of
 order; the quest catches up. After the ending, free-roam continues.
 
-Features (v2): seven named islands with distinct palettes/landmarks
+Features (v3): seven named islands with distinct palettes/landmarks
 (village + market with bunting, laundry and lantern posts, striped
 lighthouse with rotating beam, coral atoll + stone arch, volcano with lava
 pools and a smoke plume, giant mangrove, indigo star-pool isle, windmill
@@ -52,8 +52,15 @@ and talk; sea turtles, butterflies, birds, jellyfish that slow your hull;
 day–night cycle with golden hour, stars, fireflies and lantern glow;
 clouds and rain squalls (squall wind speeds your sail); health/stamina;
 24 glow shells that unlock permanent upgrades — Swift Sails (6), Bright
-Lantern with shell magnet (12), Sure Boots (18); fast travel between lit
-beacons (F); captain's journal with 7 achievements (J); beacon light
+Lantern with shell magnet (12), Sure Boots (18); six named strait currents
+(chevron ribbons on the water and the chart) that really carry the Skiff —
+riding one is faster, fighting one slower; harbour cargo at every dock
+(load a crate of the island's goods with E, sail it to the named isle,
+deliver for a harbour meal that restores health/stamina; destinations
+rotate); a camera that eases out at sea to frame both shores; elevation
+terraces with cliff/rim shading, sun-following shadows and sail
+reflections; fast travel between lit beacons (F); captain's journal with
+8 achievements (J); beacon light
 pillars and celebration fanfare; title/pause/help/win screens; autosave
 in `localStorage`; synthesized SFX with mute.
 
@@ -70,7 +77,7 @@ game/
   style.css        Fullscreen canvas styling.
   logic.js         Pure world logic: islands, beacons, quest chain, routes,
                    collision, day-night, upgrades, fast travel,
-                   achievements, save format.
+                   achievements, strait currents, harbour cargo, save format.
                    No DOM; also require()-able from Node tests.
   game.js          Rendering (baked terrain + dynamic world), input,
                    interaction, HUD, map overlay, staging, self-test.
@@ -89,10 +96,10 @@ CDN or `url(` references).
 
 | File | Scene | Size |
 |---|---|---|
-| `screenshots/01-cover.jpg` | Golden-hour Lanternwick: character, Sella, bunting market, lit village lantern, compass, route + minimap + objective | 1280×720, 132,435 B |
-| `screenshots/02-boat.jpg` | Sailing the strait between Cinderpeak (black/red) and Verdant Crown (green): wake foam, sea turtle, route dots, compass | 1280×720, 120,639 B |
-| `screenshots/03-map.jpg` | Full chart: 7 named islands, discovery fog over uncharted isles, gold/grey beacons, dashed route, objective star, legend | 1280×720, 90,319 B |
-| `screenshots/04-beacon.jpg` | Night on Nocturne Isle: First Lantern relit (6 of 6 banner), Keeper dialog, lantern glow, stars | 1280×720, 117,779 B |
+| `screenshots/01-cover.jpg` | Golden-hour Lanternwick dock: character at the cargo crates, moored Skiff, lit village lantern + market, open water, compass, route + minimap + objective, cargo prompt | 1280×720, 136,029 B |
+| `screenshots/02-boat.jpg` | Riding the Mangrove Current between Tideglass Atoll and Verdant Crown: cargo crate on deck, delivery crates + route dots at the dock, chevron current, cargo tracker row | 1280×720, 139,507 B |
+| `screenshots/03-map.jpg` | Full chart: 7 named islands, discovery fog, gold/grey beacons, dashed route via docks, current chevrons, cargo marker, objective star, legend | 1280×720, 88,560 B |
+| `screenshots/04-beacon.jpg` | Night on Nocturne Isle: First Lantern relit (6 of 6 banner), Keeper dialog, lantern glow, stars | 1280×720, 114,137 B |
 
 Captured headlessly from the real game via staging parameters that set up
 camera/state without affecting normal play:

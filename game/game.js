@@ -29,10 +29,10 @@
     time: 0, playSeconds: 0, toast: '', toastT: 0,
     banner: '', bannerT: 0, dialog: null, hurtT: 0, won: false,
     clickTarget: null, muted: false, visited: { village: true },
-    hopT: 0, shakeT: 0, errand: ''
+    hopT: 0, shakeT: 0, cargo: null, deliveries: 0, currentId: ''
   };
   var player = { x: 900, y: 1960, vx: 0, vy: 0, dir: 1, face: -Math.PI / 2, walk: 0, moving: false, inBoat: null, speed: 0 };
-  var camera = { x: player.x, y: player.y };
+  var camera = { x: player.x, y: player.y, zoom: 1 }; // zoom eases out at sea
   var mouse = { x: W / 2, y: H / 2, down: false };
   var keys = {};
   var particles = [], birds = [], clouds = [], stars = [];
@@ -200,7 +200,8 @@
       localStorage.setItem(SAVE_KEY, L.serializeSave({
         x: player.x, y: player.y, stage: state.stage, shells: state.shells,
         taken: Object.keys(state.taken).map(Number), lit: Object.keys(state.lit),
-        visited: Object.keys(state.visited), hp: state.hp, playSeconds: state.playSeconds
+        visited: Object.keys(state.visited), hp: state.hp, playSeconds: state.playSeconds,
+        deliveries: state.deliveries, cargo: state.cargo
       }));
     } catch (e) { /* storage may be unavailable */ }
   }
@@ -214,6 +215,7 @@
       (s.lit || []).forEach(function (id) { state.lit[id] = true; });
       state.visited = { village: true };
       (s.visited || []).forEach(function (id) { state.visited[id] = true; });
+      state.deliveries = s.deliveries || 0; state.cargo = s.cargo || null;
       if (state.stage >= 8) state.won = true;
       return true;
     } catch (e) { return false; }
@@ -222,7 +224,7 @@
     player.x = 900; player.y = 1960; player.inBoat = null;
     state.stage = 0; state.shells = 0; state.taken = {}; state.lit = {}; state.hp = 100;
     state.stamina = 100; state.playSeconds = 0; state.won = false; state.dayT = 0.16;
-    state.visited = { village: true }; state.errand = '';
+    state.visited = { village: true }; state.cargo = null; state.deliveries = 0; state.currentId = '';
     boats.forEach(function (b, i) { var p = L.boatPoint(L.ISLANDS[i]); b.x = p.x; b.y = p.y; });
     save();
   }
@@ -275,7 +277,10 @@
     }
   });
   window.addEventListener('mouseup', function () { mouse.down = false; });
-  function screenToWorld(sx, sy) { return { x: camera.x + (sx - W / 2), y: camera.y + (sy - H / 2) }; }
+  function screenToWorld(sx, sy) {
+    return { x: camera.x + (sx - W / 2) / camera.zoom,
+             y: camera.y + (sy - H / 2) / camera.zoom };
+  }
 
   function toast(msg) { state.toast = msg; state.toastT = 3.6; }
   function banner(msg) { state.banner = msg; state.bannerT = 3.2; }
@@ -316,6 +321,24 @@
       var d = L.dist(player.x, player.y, b.x, b.y);
       if (d < 110 && d < bestD + 30) { bestD = d; best = { kind: 'boat', boat: b, label: 'Board the Skiff' }; }
     });
+    L.ISLANDS.forEach(function (isl) {
+      var cp = L.cargoPoint(isl);
+      var d = L.dist(player.x, player.y, cp.x, cp.y);
+      // Crates yield to the Skiff: standing on the dock boards the boat;
+      // step right up to the crates to load or deliver cargo.
+      if (d >= 88 || d >= bestD - 18) return;
+      if (state.cargo && state.cargo.to === isl.id) {
+        bestD = d;
+        best = { kind: 'cargo-deliver', island: isl,
+                 label: 'Deliver ' + state.cargo.goods };
+      } else if (!state.cargo) {
+        var offer = L.cargoOffer(isl.id, state.deliveries);
+        bestD = d;
+        best = { kind: 'cargo-pickup', island: isl, offer: offer,
+                 label: 'Load cargo: ' + offer.goods + ' → ' +
+                        L.islandById(offer.to).name.split(' · ')[0] };
+      }
+    });
     return best;
   }
   function interact() {
@@ -330,6 +353,19 @@
     } else if (it.kind === 'disembark') {
       player.inBoat = null; player.x = it.x; player.y = it.y; state.clickTarget = null;
       state.hopT = 0.45; splash(); burst(player.x, player.y + 8, '#ffe9a8', 10, 55);
+    } else if (it.kind === 'cargo-pickup') {
+      state.cargo = it.offer;
+      burst(player.x, player.y - 16, '#ffe9a8', 18, 80); chime([659, 880]);
+      toast('Cargo loaded: ' + it.offer.goods + ' for ' +
+            L.islandById(it.offer.to).name + ' — sail it there!');
+    } else if (it.kind === 'cargo-deliver') {
+      var goods = state.cargo.goods;
+      state.cargo = null; state.deliveries++;
+      state.hp = 100; state.stamina = 100;
+      burst(player.x, player.y - 20, '#ffd166', 42, 130); fanfare();
+      banner('Cargo delivered!');
+      toast(goods + ' delivered — the harbour feeds you. Deliveries: ' +
+            state.deliveries + (state.deliveries === 3 ? ' · Harbour Runner!' : ''));
     } else if (it.kind === 'beacon') lightBeacon(it.beacon, it.index);
     else if (it.kind === 'beacon-lit') {
       var nxt = L.nextLitBeacon(Object.keys(state.lit), it.beacon.id);
@@ -528,6 +564,16 @@
     var up = L.upgradesFor(state.shells);
     var speed = player.inBoat ? 235 * up.boatSpeed : (sprint ? 285 * up.sprintSpeed : 178);
     if (player.inBoat && state.weather === 'rain') speed *= 1.18; // squall wind fills the sail
+    // Strait currents: the ribbon really carries the Skiff. Riding with
+    // it is faster, sailing against it slower, and even idle you drift.
+    var current = player.inBoat ? L.currentAt(player.x, player.y) : null;
+    if (current && current.id !== state.currentId) {
+      toast('The ' + current.name + ' takes the Skiff — ride it!');
+    }
+    state.currentId = current ? current.id : '';
+    if (current && player.moving) {
+      speed *= 1 + (iv.x * current.ux + iv.y * current.uy) * 0.3;
+    }
     if (player.inBoat) {
       jellies.forEach(function (j) {
         if (L.dist(player.x, player.y, j.x, j.y + Math.sin(j.ph) * 8) < j.r + 26) speed *= 0.45;
@@ -541,10 +587,15 @@
       var moved = tryMove(player.x + iv.x * speed * dt, player.y + iv.y * speed * dt, !!player.inBoat);
       if (!moved && state.clickTarget) state.clickTarget = null;
       if (player.inBoat) {
+        if (current) tryMove(player.x + current.x * dt, player.y + current.y * dt, true);
         player.inBoat.x = player.x; player.inBoat.y = player.y;
         player.inBoat.a += (shortAngle(player.face) - shortAngle(player.inBoat.a)) * Math.min(1, dt * 4);
         if (rngAmbient() < 0.5) particles.push({ kind: 'wake', x: player.x - Math.cos(player.face) * 26, y: player.y - Math.sin(player.face) * 14, r: 6, t: 0, life: 0.9 });
       }
+    }
+    if (player.inBoat && current && !player.moving) {
+      tryMove(player.x + current.x * dt, player.y + current.y * dt, true);
+      player.inBoat.x = player.x; player.inBoat.y = player.y;
     }
     var stamBefore = state.stamina;
     state.stamina = L.stepStamina(state.stamina, sprint, player.moving, dt);
@@ -602,11 +653,16 @@
   function shortAngle(a) { while (a > Math.PI) a -= 6.2832; while (a < -Math.PI) a += 6.2832; return a; }
   function updateCamera(dt) {
     if (SCENE) return; // staging shots keep their composed framing
+    // The camera frames the distance: it eases out at sea so both shores
+    // of a strait stay in view, and settles close again on foot.
+    var zoomTarget = state.mode === 'title' ? 0.92 : (player.inBoat ? 0.8 : 1);
+    camera.zoom += (zoomTarget - camera.zoom) * (1 - Math.exp(-dt * 2.2));
+    var viewW = W / camera.zoom, viewH = H / camera.zoom;
     var look = player.moving ? 64 : 0;
-    var tx = L.clamp(player.x + Math.cos(player.face) * look, W / 2 - 120, L.WORLD.w - W / 2 + 120);
-    var ty = L.clamp(player.y + Math.sin(player.face) * look * 0.7, H / 2 - 100, L.WORLD.h - H / 2 + 100);
-    if (W >= L.WORLD.w) tx = L.WORLD.w / 2;
-    if (H >= L.WORLD.h) ty = L.WORLD.h / 2;
+    var tx = L.clamp(player.x + Math.cos(player.face) * look, viewW / 2 - 120, L.WORLD.w - viewW / 2 + 120);
+    var ty = L.clamp(player.y + Math.sin(player.face) * look * 0.7, viewH / 2 - 100, L.WORLD.h - viewH / 2 + 100);
+    if (viewW >= L.WORLD.w) tx = L.WORLD.w / 2;
+    if (viewH >= L.WORLD.h) ty = L.WORLD.h / 2;
     var k = 1 - Math.exp(-dt * 4.2); // frame-rate independent smoothing
     camera.x += (tx - camera.x) * k;
     camera.y += (ty - camera.y) * k;
@@ -809,6 +865,31 @@
       var g = c.createRadialGradient(isl.cx - isl.rx * 0.3, isl.cy - isl.ry * 0.35, 40, isl.cx, isl.cy, isl.rx);
       g.addColorStop(0, pal.patch); g.addColorStop(0.55, pal.grass); g.addColorStop(1, pal.grass2);
       blobPath(c, isl, 0.985); c.fillStyle = g; c.fill();
+      // Elevation: contour terraces rising to the island heart, a dark
+      // cliff band on the south shore and a sunlit rim to the north —
+      // the islands read as land with height, not flat blobs.
+      [0.88, 0.74, 0.6].forEach(function (sc2, ci2) {
+        c.save(); c.translate(0, 7);
+        blobPath(c, isl, sc2);
+        c.strokeStyle = 'rgba(20,50,35,' + (0.16 + ci2 * 0.05) + ')';
+        c.lineWidth = 9; c.stroke(); c.restore();
+        c.save(); c.translate(0, -3);
+        blobPath(c, isl, sc2);
+        c.strokeStyle = 'rgba(255,250,220,' + (0.13 + ci2 * 0.04) + ')';
+        c.lineWidth = 5; c.stroke(); c.restore();
+        blobPath(c, isl, sc2);
+        c.fillStyle = 'rgba(255,255,255,' + (0.045 + ci2 * 0.03) + ')'; c.fill();
+      });
+      c.save();
+      c.beginPath(); c.rect(isl.cx - isl.rx * 1.2, isl.cy, isl.rx * 2.4, isl.ry * 1.25); c.clip();
+      blobPath(c, isl, 1.028);
+      c.strokeStyle = 'rgba(52,64,58,0.55)'; c.lineWidth = 17; c.stroke();
+      c.restore();
+      c.save();
+      c.beginPath(); c.rect(isl.cx - isl.rx * 1.2, isl.cy - isl.ry * 1.25, isl.rx * 2.4, isl.ry * 1.25); c.clip();
+      blobPath(c, isl, 1.028);
+      c.strokeStyle = 'rgba(255,246,210,0.5)'; c.lineWidth = 7; c.stroke();
+      c.restore();
       // Grass / ground texture speckles.
       var rr = L.mulberry32(isl.seed * 31);
       for (var sI = 0; sI < 420; sI++) {
@@ -996,17 +1077,38 @@
   })();
 
   // --------------------------------------------------------- draw: world
-  function toScreen(x, y) { return { x: x - camera.x + W / 2, y: y - camera.y + H / 2 }; }
+  function toScreen(x, y) {
+    return { x: (x - camera.x) * camera.zoom + W / 2,
+             y: (y - camera.y) * camera.zoom + H / 2 };
+  }
   function onScreen(x, y, m) {
     var s = toScreen(x, y);
     return s.x > -m && s.x < W + m && s.y > -m && s.y < H + m;
   }
-  function drawBoatShape(x, y, angle, sailColour, withSailor) {
+  // One sun for the whole world: shadows lean away from it, long at
+  // dawn/dusk, short at noon, soft and short under the moon.
+  function sunShadow() {
+    var elev = L.sunElevation(state.dayT);
+    var az = state.dayT * Math.PI * 2; // sun travels east -> west
+    var len = elev > 0 ? 4 + (1 - elev) * 15 : 5;
+    return { x: -Math.cos(az) * len, y: 4 + Math.abs(Math.sin(az)) * len * 0.35,
+             alpha: elev > 0 ? 0.3 : 0.18 };
+  }
+  function drawBoatShape(x, y, angle, sailColour, withSailor, hasCargo) {
     var s = toScreen(x, y);
     var bobY = Math.sin(state.time * 1.9 + x * 0.013) * 2.4;
+    // Water reflection: the sail shimmers upside-down under the hull.
+    ctx.save(); ctx.translate(s.x, s.y + bobY + 16); ctx.scale(1.18, -0.62);
+    ctx.globalAlpha = 0.16 + L.darkness(state.dayT) * 0.14;
+    ctx.fillStyle = sailColour;
+    ctx.beginPath();
+    ctx.moveTo(2, -56); ctx.quadraticCurveTo(30, -34, 26, -8); ctx.lineTo(2, -8);
+    ctx.closePath(); ctx.fill();
+    ctx.restore(); ctx.globalAlpha = 1;
+    var shd = sunShadow();
     ctx.save(); ctx.translate(s.x, s.y + bobY); ctx.scale(1.18, 1.18);
-    ctx.fillStyle = 'rgba(10,50,70,0.35)';
-    ctx.beginPath(); ctx.ellipse(4, 12, 44, 15, 0, 0, 6.2832); ctx.fill();
+    ctx.fillStyle = 'rgba(10,50,70,' + shd.alpha + ')';
+    ctx.beginPath(); ctx.ellipse(4 + shd.x, 12 + shd.y * 0.4, 44, 15, 0, 0, 6.2832); ctx.fill();
     ctx.rotate(angle);
     // Hull.
     ctx.fillStyle = '#8a5a36';
@@ -1025,6 +1127,14 @@
     // Benches + cargo.
     ctx.fillStyle = '#7d5736'; ctx.fillRect(-24, -10, 7, 20); ctx.fillRect(8, -10, 7, 20);
     ellipse(ctx, -32, 0, 7, 6, '#c49a63');
+    if (hasCargo) { // the delivery crate rides on deck, visible cargo
+      ctx.fillStyle = '#c49a63'; ctx.fillRect(-30, -11, 19, 22);
+      ctx.strokeStyle = '#7d5a36'; ctx.lineWidth = 2;
+      ctx.strokeRect(-30, -11, 19, 22);
+      ctx.beginPath();
+      ctx.moveTo(-30, -11); ctx.lineTo(-11, 11);
+      ctx.moveTo(-11, -11); ctx.lineTo(-30, 11); ctx.stroke();
+    }
     // Mast and sail (drawn upright in screen space for readability).
     ctx.restore();
     ctx.save(); ctx.translate(s.x, s.y + bobY); ctx.scale(1.18, 1.18);
@@ -1060,8 +1170,11 @@
   function drawPersonAt(x, y, look, dir, walk, moving, seated) {
     var bob = moving ? Math.abs(Math.sin(walk)) * 3 : Math.sin(state.time * 2 + x * 0.05) * 0.8;
     ctx.save(); ctx.translate(x, y); ctx.scale(1.3, 1.3);
-    ctx.fillStyle = 'rgba(30,40,30,0.30)';
-    ctx.beginPath(); ctx.ellipse(2, 16, 15, 6, 0, 0, 6.2832); ctx.fill();
+    var psh = sunShadow();
+    ctx.fillStyle = 'rgba(30,40,30,' + psh.alpha + ')';
+    ctx.beginPath();
+    ctx.ellipse(2 + psh.x * 0.8, 16 + psh.y * 0.3, 15 + Math.abs(psh.x) * 0.5, 6, 0, 0, 6.2832);
+    ctx.fill();
     if (!seated) {
       var step = moving ? Math.sin(walk) * 8 : 0;
       ctx.strokeStyle = '#4a3a5e'; ctx.lineWidth = 6; ctx.lineCap = 'round';
@@ -1125,8 +1238,11 @@
     var lit = !!state.lit[b.id];
     var pulse = 0.75 + Math.sin(state.time * 2.4 + b.x * 0.01) * 0.25;
     ctx.save(); ctx.translate(s.x, s.y);
-    ctx.fillStyle = 'rgba(30,35,45,0.30)';
-    ctx.beginPath(); ctx.ellipse(8, 16, 52, 16, 0, 0, 6.2832); ctx.fill();
+    var bsh = sunShadow();
+    ctx.fillStyle = 'rgba(30,35,45,' + bsh.alpha + ')';
+    ctx.beginPath();
+    ctx.ellipse(8 + bsh.x * 1.6, 16 + bsh.y * 0.4, 52 + Math.abs(bsh.x), 16, 0, 0, 6.2832);
+    ctx.fill();
     // Stone platform.
     ellipse(ctx, 0, 12, 46, 17, '#9aa3ad');
     ellipse(ctx, 0, 8, 40, 14, '#b6bfc9');
@@ -1306,7 +1422,13 @@
   function flushLabels() {
     var items = labelQueue; labelQueue = [];
     items.sort(function (a, b) { return b.prio - a.prio; });
-    var kept = [];
+    // HUD panels are keep-out zones: a world label never hides under
+    // the quest tracker, compass or minimap.
+    var kept = [
+      { x: 8, y: 8, w: 400, h: 216 },
+      { x: W / 2 - 168, y: 8, w: 336, h: 52 },
+      { x: W - 266, y: 8, w: 258, h: 216 }
+    ];
     items.forEach(function (it) {
       ctx.font = font(600, it.small ? 12.5 : 13.5);
       var w = ctx.measureText(it.text).width + 20, h = it.small ? 22 : 25;
@@ -1339,7 +1461,7 @@
   }
   function drawRoute() {
     if (state.stage >= 8) return;
-    var pts = L.routeWaypoints(player.x, player.y, state.stage, !!player.inBoat);
+    var pts = L.routeWaypoints(player.x, player.y, state.stage, !!player.inBoat, true);
     // Golden dotted route, animated toward the objective.
     var offset = (state.time * 46) % 38;
     for (var i = 0; i < pts.length - 1; i++) {
@@ -1400,6 +1522,81 @@
     ctx.fillStyle = fill; ctx.fill();
     ctx.strokeStyle = stroke; ctx.lineWidth = 1.8; ctx.stroke();
   }
+  // Strait currents as animated chevron ribbons: the same ribbons the
+  // logic pushes the Skiff with, so what you see is what carries you.
+  function drawCurrents() {
+    L.CURRENTS.forEach(function (cur) {
+      var dx = cur.x2 - cur.x1, dy = cur.y2 - cur.y1;
+      var len = Math.sqrt(dx * dx + dy * dy), ux = dx / len, uy = dy / len;
+      var px = -uy, py = ux;
+      var flow = (state.time * 55) % 64;
+      for (var d = flow - 64; d < len; d += 64) {
+        [-0.45, 0, 0.45].forEach(function (lane) {
+          var wx = cur.x1 + ux * d + px * cur.width * lane;
+          var wy = cur.y1 + uy * d + py * cur.width * lane;
+          if (L.nearestIsland(wx, wy).dist < 1.04 || !onScreen(wx, wy, 40)) return;
+          var s = toScreen(wx, wy);
+          var fade = lane === 0 ? 0.58 : 0.32;
+          ctx.save(); ctx.translate(s.x, s.y); ctx.rotate(Math.atan2(uy, ux));
+          ctx.strokeStyle = 'rgba(190,240,250,' + fade + ')';
+          ctx.lineWidth = lane === 0 ? 3.4 : 2.6; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+          ctx.beginPath();
+          ctx.moveTo(-11, -9); ctx.lineTo(4, 0); ctx.lineTo(-11, 9);
+          ctx.stroke(); ctx.restore();
+        });
+      }
+    });
+  }
+  // A sun/moon glitter path shimmering on open water toward the light.
+  function drawWaterGlitter() {
+    var sun = L.sunElevation(state.dayT);
+    var warm = Math.abs(sun) < 0.45; // golden hour / dusk
+    var col = warm ? '255,190,90' : (sun < 0 ? '210,228,255' : '255,246,216');
+    var bandX = W * (state.dayT < 0.5 ? 0.7 : 0.34);
+    var r = L.mulberry32(777);
+    for (var i = 0; i < 90; i++) {
+      var gx = bandX + (r() - 0.5) * 300, gy = r() * H;
+      var wp = screenToWorld(gx, gy);
+      if (L.nearestIsland(wp.x, wp.y).dist < 1.08) continue;
+      var tw = Math.sin(state.time * 3 + i * 1.7);
+      if (tw < 0.1) continue;
+      ctx.strokeStyle = 'rgba(' + col + ',' + (0.16 + tw * 0.3) + ')';
+      ctx.lineWidth = 2.2; ctx.lineCap = 'round';
+      var gl = 7 + r() * 15;
+      ctx.beginPath(); ctx.moveTo(gx - gl, gy); ctx.lineTo(gx + gl, gy); ctx.stroke();
+    }
+  }
+  // Cargo crates stacked by every dock; the destination stack glows.
+  function drawCargoCrates() {
+    L.ISLANDS.forEach(function (isl) {
+      var cp = L.cargoPoint(isl);
+      if (!onScreen(cp.x, cp.y, 90)) return;
+      var s = toScreen(cp.x, cp.y);
+      var isDest = state.cargo && state.cargo.to === isl.id;
+      var offer = state.cargo ? null : L.cargoOffer(isl.id, state.deliveries);
+      if (isDest) glowAt(s.x, s.y - 12, 62, 'rgba(255,205,90,0.4)');
+      ctx.fillStyle = 'rgba(40,30,20,0.28)';
+      ctx.beginPath(); ctx.ellipse(s.x + 3, s.y + 14, 30, 9, 0, 0, 6.2832); ctx.fill();
+      [[-17, -8, 26], [4, -8, 26], [-7, -30, 24]].forEach(function (bx, bi) {
+        ctx.fillStyle = bi === 2 ? '#c49a63' : '#b08552';
+        ctx.fillRect(s.x + bx[0], s.y + bx[1], bx[2], bx[2] - 4);
+        ctx.strokeStyle = '#7d5a36'; ctx.lineWidth = 2;
+        ctx.strokeRect(s.x + bx[0], s.y + bx[1], bx[2], bx[2] - 4);
+        ctx.beginPath();
+        ctx.moveTo(s.x + bx[0], s.y + bx[1]);
+        ctx.lineTo(s.x + bx[0] + bx[2], s.y + bx[1] + bx[2] - 4);
+        ctx.moveTo(s.x + bx[0] + bx[2], s.y + bx[1]);
+        ctx.lineTo(s.x + bx[0], s.y + bx[1] + bx[2] - 4);
+        ctx.stroke();
+      });
+      if (isDest) {
+        queueLabel(s.x, s.y - 58, 'Deliver: ' + state.cargo.goods, '#ffe9a8', 44);
+      } else if (offer && L.dist(player.x, player.y, cp.x, cp.y) < 260) {
+        queueLabel(s.x, s.y - 58,
+          offer.goods + ' → ' + L.islandById(offer.to).name.split(' · ')[0], '#fff3d6', 26, true);
+      }
+    });
+  }
   function drawWindmill() {
     var s = toScreen(1800, 2105);
     if (!onScreen(1800, 2105, 220)) return;
@@ -1433,15 +1630,16 @@
   }
   function drawWorld() {
     // Terrain slice.
-    var sx = camera.x - W / 2, sy = camera.y - H / 2;
+    var viewW = W / camera.zoom, viewH = H / camera.zoom;
+    var sx = camera.x - viewW / 2, sy = camera.y - viewH / 2;
     ctx.fillStyle = '#083f66'; ctx.fillRect(0, 0, W, H);
-    ctx.drawImage(terrain, sx, sy, W, H, 0, 0, W, H);
+    ctx.drawImage(terrain, sx, sy, viewW, viewH, 0, 0, W, H);
     // Animated wave arcs on open water.
     ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.lineWidth = 2; ctx.lineCap = 'round';
     var grid = 150;
     var gx0 = Math.floor(sx / grid) * grid, gy0 = Math.floor(sy / grid) * grid;
-    for (var gx = gx0; gx < sx + W + grid; gx += grid) {
-      for (var gy = gy0; gy < sy + H + grid; gy += grid) {
+    for (var gx = gx0; gx < sx + viewW + grid; gx += grid) {
+      for (var gy = gy0; gy < sy + viewH + grid; gy += grid) {
         var hsh = Math.sin(gx * 12.9898 + gy * 78.233) * 43758.5453;
         var frac = hsh - Math.floor(hsh);
         var wx = gx + frac * 90, wy = gy + ((frac * 7) % 1) * 90;
@@ -1457,8 +1655,8 @@
     }
     ctx.globalAlpha = 1;
     // Sun glitter: twinkling sparkles scattered on open water.
-    for (var gx3 = gx0; gx3 < sx + W + grid; gx3 += 92) {
-      for (var gy3 = gy0; gy3 < sy + H + grid; gy3 += 92) {
+    for (var gx3 = gx0; gx3 < sx + viewW + grid; gx3 += 92) {
+      for (var gy3 = gy0; gy3 < sy + viewH + grid; gy3 += 92) {
         var h2 = Math.sin(gx3 * 3.7 + gy3 * 9.1) * 24634.6;
         var f2 = h2 - Math.floor(h2);
         var px2 = gx3 + f2 * 70, py2 = gy3 + ((f2 * 5) % 1) * 70;
@@ -1482,7 +1680,8 @@
       for (var ring = 0; ring < 2; ring++) {
         var sc = 1.055 + ring * 0.045 + Math.sin(state.time * 1.3 + isl.seed + ring * 2) * 0.008;
         ctx.save();
-        ctx.translate(W / 2 - camera.x, H / 2 - camera.y);
+        ctx.translate(W / 2 - camera.x * camera.zoom, H / 2 - camera.y * camera.zoom);
+        ctx.scale(camera.zoom, camera.zoom);
         ctx.strokeStyle = 'rgba(255,255,255,' + (ring ? 0.30 : 0.55) + ')';
         ctx.lineWidth = ring ? 3 : 4.5;
         ctx.setLineDash([26, 20]);
@@ -1500,6 +1699,9 @@
       ctx.beginPath(); ctx.ellipse(cs.x, cs.y, 190 * c.s, 62 * c.s, 0, 0, 6.2832); ctx.fill();
       ctx.beginPath(); ctx.ellipse(cs.x + 90 * c.s, cs.y + 18, 130 * c.s, 46 * c.s, 0, 0, 6.2832); ctx.fill();
     });
+    drawCurrents();
+    drawWaterGlitter();
+    drawCargoCrates();
     if (state.mode === 'play' || state.mode === 'dialog') drawRoute();
     // Lantern posts with warm glow (stronger at dusk/night).
     var darkNow = L.darkness(state.dayT);
@@ -1644,7 +1846,7 @@
     });
     // Player (in boat or on foot).
     if (player.inBoat) {
-      drawBoatShape(player.x, player.y, player.inBoat.a, '#fff6e0', true);
+      drawBoatShape(player.x, player.y, player.inBoat.a, '#fff6e0', true, !!state.cargo);
     } else {
       var ps = toScreen(player.x, player.y);
       var hopY = state.hopT > 0 ? Math.sin((0.45 - state.hopT) / 0.45 * Math.PI) * 17 : 0;
@@ -1800,7 +2002,7 @@
       var test = line ? line + ' ' + word : word;
       if (ctx.measureText(test).width > w - pad * 2 && line) { lines++; line = word; } else line = test;
     });
-    var h = 34 + 28 + lines * 23 + 14 + 26 + 24 + 12;
+    var h = 34 + 28 + lines * 23 + 14 + 26 + 24 + 12 + (state.cargo ? 24 : 0);
     panel(x, y, w, h);
     ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
     // Eyebrow: game name left, day phase right, one row.
@@ -1852,6 +2054,16 @@
     ctx.textAlign = 'right';
     ctx.fillStyle = 'rgba(223,233,242,0.88)';
     ctx.fillText('Isles ' + Object.keys(state.visited).length + '/7', x + w - pad, gy + 42);
+    if (state.cargo) {
+      ctx.textAlign = 'left';
+      ctx.font = font(600, 13.5);
+      ctx.fillStyle = '#ffd166';
+      ctx.fillText('▣ Cargo: ' + state.cargo.goods + ' → ' +
+        L.islandById(state.cargo.to).name.split(' · ')[0], x + pad, gy + 66);
+      ctx.textAlign = 'right';
+      ctx.fillStyle = 'rgba(223,233,242,0.88)';
+      ctx.fillText('Deliveries ' + state.deliveries, x + w - pad, gy + 66);
+    }
     ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
   }
   // Slim compass ribbon between the two panels; the objective star gets a
@@ -1929,6 +2141,13 @@
     L.BEACONS.forEach(function (b) {
       ellipse(ctx, x + b.x * sx, y + b.y * sy, 4, 4, state.lit[b.id] ? '#ffd166' : '#aeb9c4');
     });
+    if (state.cargo) {
+      var dest = L.cargoPoint(L.islandById(state.cargo.to));
+      ctx.fillStyle = '#ffb03a';
+      ctx.fillRect(x + dest.x * sx - 4.5, y + dest.y * sy - 4.5, 9, 9);
+      ctx.strokeStyle = '#7d4a10'; ctx.lineWidth = 1.6;
+      ctx.strokeRect(x + dest.x * sx - 4.5, y + dest.y * sy - 4.5, 9, 9);
+    }
     var px = x + player.x * sx, py = y + player.y * sy;
     ctx.save(); ctx.translate(px, py); ctx.rotate(player.face);
     ctx.fillStyle = '#ffffff';
@@ -2153,6 +2372,28 @@
         ctx.beginPath(); ctx.ellipse(fx + pu[0], fy + pu[1], pu[2], pu[3], 0, 0, 6.2832); ctx.fill();
       });
     });
+    // Strait currents as chevron arrows on the chart.
+    ctx.strokeStyle = 'rgba(190,240,250,0.85)'; ctx.lineWidth = 2.6;
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    L.CURRENTS.forEach(function (cur) {
+      var dx = cur.x2 - cur.x1, dy = cur.y2 - cur.y1;
+      var len = Math.sqrt(dx * dx + dy * dy), ux = dx / len, uy = dy / len;
+      for (var d = 30; d < len; d += 62) {
+        var cwx = cur.x1 + ux * d, cwy = cur.y1 + uy * d;
+        if (L.nearestIsland(cwx, cwy).dist < 1.03) continue;
+        var ax = mx + cwx * sx, ay = my + cwy * sy;
+        ctx.save(); ctx.translate(ax, ay); ctx.rotate(Math.atan2(uy, ux));
+        ctx.beginPath(); ctx.moveTo(-7, -6); ctx.lineTo(3, 0); ctx.lineTo(-7, 6); ctx.stroke();
+        ctx.restore();
+      }
+    });
+    if (state.cargo) {
+      var cdest = L.cargoPoint(L.islandById(state.cargo.to));
+      ctx.fillStyle = '#ffb03a';
+      ctx.fillRect(mx + cdest.x * sx - 7, my + cdest.y * sy - 7, 14, 14);
+      ctx.strokeStyle = '#7d4a10'; ctx.lineWidth = 2;
+      ctx.strokeRect(mx + cdest.x * sx - 7, my + cdest.y * sy - 7, 14, 14);
+    }
     // Landmark glyphs.
     ctx.font = font(400, 19);
     ctx.fillText('▲', mx + 950 * sx, my + 470 * sy);        // Cinderpeak
@@ -2211,7 +2452,7 @@
     ctx.fillStyle = '#5a4028';
     ctx.fillText('Objective: ' + (state.stage < 8 ? L.objectiveFor(state.stage).label : 'free-roam'), x + 370, ly2);
     ctx.textAlign = 'right';
-    ctx.fillText('Fog = not yet charted · M / Esc — close', x + w - 40, ly2);
+    ctx.fillText('» current · Fog = uncharted · M — close', x + w - 40, ly2);
     ctx.textBaseline = 'alphabetic';
   }
   function drawPanelOverlay(title, lines, footer) {
@@ -2247,7 +2488,8 @@
     if (state.mode === 'journal') {
       var ach = L.achievementsFor({
         lit: Object.keys(state.lit).length, shells: state.shells,
-        visited: Object.keys(state.visited).length, won: state.won });
+        visited: Object.keys(state.visited).length, won: state.won,
+        deliveries: state.deliveries });
       var upJ = L.upgradesFor(state.shells);
       var lines = ach.map(function (a) {
         return (a.done ? '✦ ' : '○ ') + a.name + ' — ' + a.desc;
@@ -2259,6 +2501,9 @@
       });
       lines.push('Isles charted: ' + Object.keys(state.visited).length + '/7 · ' +
         'Beacons: ' + Object.keys(state.lit).length + '/6 · Shells: ' + state.shells + '/24');
+      lines.push('Cargo deliveries: ' + state.deliveries +
+        (state.cargo ? ' · carrying ' + state.cargo.goods + ' → ' +
+          L.islandById(state.cargo.to).name.split(' · ')[0] : ''));
       lines.push('Press F beside a lit beacon to ride its light onward.');
       drawPanelOverlay('Captain\'s Journal', lines, 'J / Esc — back to the isles');
     }
@@ -2277,6 +2522,8 @@
       'Mind Cinderpeak lava and jellyfish in the straits.',
       'Glow shells unlock upgrades (6/12/18). J — journal & upgrades.',
       'F beside a lit beacon rides its light to the next beacon.',
+      'Chevron currents carry the Skiff — ride them, do not fight them.',
+      'Load cargo crates at a dock (E), deliver them to the named isle.',
       'Chart fog lifts as you land on each island. Sound: 0 to mute.'
     ], 'H / Esc — back to the isles');
     if (state.mode === 'win') {
@@ -2297,9 +2544,12 @@
       state.mode = 'play'; state.stage = 2; state.lit = { village: true };
       state.shells = 7; state.dayT = 0.455; // golden hour
       state.visited = { village: true, lighthouse: true, turtle: true };
-      player.x = 1046; player.y = 1885; player.dir = 1; player.face = -0.3;
+      // Cover: golden hour at Lanternwick dock — character, cargo crates,
+      // the moored Skiff, lit lantern and village behind, open water and
+      // the golden route ahead. Every completeness signal in one frame.
+      player.x = 1405; player.y = 1748; player.dir = 1; player.face = -0.25;
       player.moving = true; player.walk = 2.2;
-      camera.x = 962; camera.y = 1852;
+      camera.x = 1240; camera.y = 1720; camera.zoom = 1;
       toast('The Skiff is yours — sail to Gullspire Rock');
     } else if (name === 'boat') {
       state.mode = 'play'; state.stage = 5;
@@ -2307,16 +2557,21 @@
       state.shells = 13; state.dayT = 0.21;
       state.visited = { village: true, lighthouse: true, atoll: true, volcano: true, turtle: true };
       var b = boats[2]; player.inBoat = b;
-      player.x = b.x = 1790; player.y = b.y = 655; b.a = 0.08; player.face = 0.08; player.dir = 1;
-      camera.x = player.x; camera.y = player.y;
-      toast('Sailing the strait — Verdant Crown ahead');
+      // Riding the Mangrove Current with tide-pearl cargo on deck,
+      // Verdant Crown ahead and Tideglass behind (camera eased out).
+      player.x = b.x = 2130; player.y = b.y = 1010; b.a = -0.66; player.face = -0.66; player.dir = 1;
+      state.cargo = { from: 'atoll', to: 'mangrove', goods: 'tide pearls' };
+      state.deliveries = 1;
+      camera.x = 2290; camera.y = 890; camera.zoom = 0.8;
+      toast('Riding the Mangrove Current — Verdant Crown ahead');
     } else if (name === 'map') {
       state.mode = 'map'; state.stage = 4;
       state.lit = { village: true, lighthouse: true, atoll: true };
       state.shells = 8; state.dayT = 0.2;
       state.visited = { village: true, lighthouse: true, atoll: true, turtle: true };
       player.x = 1800; player.y = 1420; player.face = -0.6;
-      camera.x = player.x; camera.y = player.y;
+      state.cargo = { from: 'atoll', to: 'volcano', goods: 'tide pearls' };
+      camera.x = player.x; camera.y = player.y; camera.zoom = 1;
     } else if (name === 'beacon') {
       state.mode = 'dialog'; state.stage = 7;
       state.lit = { village: true, lighthouse: true, atoll: true, volcano: true, mangrove: true, ruins: true };
@@ -2324,7 +2579,8 @@
       state.visited = { village: true, lighthouse: true, atoll: true, volcano: true,
         mangrove: true, ruins: true, turtle: true };
       player.x = 2720; player.y = 1935; player.dir = -1; player.face = -Math.PI / 2;
-      camera.x = 2720; camera.y = 1845;
+      state.deliveries = 3;
+      camera.x = 2720; camera.y = 1845; camera.zoom = 0.94;
       banner('Beacon relit!  6 of 6');
       state.dialog = { npc: NPCS[7], line: 0, lines: NPCS[7].linesAfter };
       burst(2720, 1750, '#ffd166', 40, 140);
@@ -2335,23 +2591,25 @@
         volcano: true, mangrove: true, ruins: true };
       state.shells = 13; state.dayT = 0.2; state.playSeconds = 754;
       state.visited = { village: true, lighthouse: true, atoll: true, turtle: true };
-      player.x = 900; player.y = 1960; camera.x = 962; camera.y = 1852;
+      player.x = 900; player.y = 1960; camera.x = 962; camera.y = 1852; camera.zoom = 1;
     } else if (name === 'title') {
       state.mode = 'title'; state.dayT = 0.4;
       player.x = 900; player.y = 1960;
-      camera.x = 1010; camera.y = 1820;
+      camera.x = 1010; camera.y = 1820; camera.zoom = 0.92;
     }
     // Settle ambient life deterministically for capture.
     for (var i = 0; i < 36; i++) update(1 / 60);
-    if (name === 'boat') { // foam wake trailing the Skiff
+    if (name === 'boat') { // foam wake trailing the Skiff along its heading
       for (var wi = 0; wi < 9; wi++) {
-        particles.push({ kind: 'wake', x: player.x - 34 - wi * 30,
-          y: player.y + 8 + Math.sin(wi * 1.4) * 7, r: 7 + wi * 2.6, t: wi * 0.07, life: 1.15 });
+        particles.push({ kind: 'wake',
+          x: player.x - Math.cos(player.face) * (34 + wi * 30),
+          y: player.y - Math.sin(player.face) * (34 + wi * 30) + Math.sin(wi * 1.4) * 7,
+          r: 7 + wi * 2.6, t: wi * 0.07, life: 1.15 });
       }
       player.moving = true;
     }
     if (name === 'beacon') { state.bannerT = 3.2; }
-    if (name === 'cover' || name === 'village') { state.toastT = 3.6; }
+    if (name === 'cover' || name === 'village' || name === 'boat') { state.toastT = 3.6; }
   }
   var hadSave = false;
   if (SCENE) stageScene(SCENE);
@@ -2364,7 +2622,7 @@
   }
   // Debug / smoke-test hooks (also handy for curious sailors in devtools).
   window.__kala = { state: state, player: player, boats: boats, interact: interact,
-    lightBeacon: lightBeacon, fastTravel: fastTravel, logic: L, version: '2.0.0' };
+    lightBeacon: lightBeacon, fastTravel: fastTravel, logic: L, version: '3.0.0' };
   if (params.get('test') === '1') runSelfTest();
   function runSelfTest() {
     var results = [];
@@ -2408,6 +2666,26 @@
       fastTravel();
       check('fast travel rides beacon light onward',
         L.dist(player.x, player.y, L.BEACONS[1].x, L.BEACONS[1].y) < 120);
+      // Harbour cargo: load at Lanternwick dock, deliver to Gullspire.
+      player.inBoat = null; state.cargo = null; state.deliveries = 0;
+      var crate = L.cargoPoint(L.ISLANDS[0]);
+      player.x = crate.x; player.y = crate.y;
+      interact();
+      check('cargo loads at the dock', !!state.cargo && state.cargo.to === 'lighthouse');
+      var destCrate = L.cargoPoint(L.islandById(state.cargo.to));
+      player.x = destCrate.x; player.y = destCrate.y; state.hp = 40;
+      interact();
+      check('cargo delivers and the harbour feeds you',
+        !state.cargo && state.deliveries === 1 && state.hp === 100);
+      // Strait current drifts an idle Skiff along its ribbon.
+      state.mode = 'play';
+      player.inBoat = boats[0];
+      player.x = boats[0].x = 1675; player.y = boats[0].y = 1735;
+      var driftX = player.x, driftY = player.y;
+      for (var di = 0; di < 60; di++) update(1 / 60);
+      check('current carries the idle Skiff',
+        player.x > driftX + 12 && player.y < driftY - 12);
+      player.inBoat = null;
       // Journal + upgrades derive from state.
       state.shells = 13;
       check('shell upgrades active in game state',

@@ -95,13 +95,24 @@
 
   // Dotted-route waypoints from the player to the objective. On foot to
   // another island the route leads via both docks; in a boat it is direct.
-  function routeWaypoints(px, py, stage, inBoat) {
+  function routeWaypoints(px, py, stage, inBoat, localOnly) {
     var obj = objectiveFor(stage);
     var pts = [{ x: px, y: py }];
     var here = nearestIsland(px, py);
     var onObjectiveIsland = here.island && here.island.id === obj.island && here.dist <= 1.05;
+    if (inBoat && !onObjectiveIsland) {
+      // Sail to the objective island's dock first, then walk to the goal:
+      // the route never cuts across land.
+      var target = ISLANDS.filter(function (i) {
+        return ellipseDist(i, obj.x, obj.y) <= 1.05;
+      })[0];
+      if (target) pts.push(dockPoint(target));
+    }
     if (!inBoat && !onObjectiveIsland) {
       if (here.dist <= 1.05) pts.push(dockPoint(here.island));
+      // In-world, the golden route leads you to your own dock; the chart
+      // and minimap draw the full crossing. Dots never march over houses.
+      if (localOnly) return pts;
       var target = islandById(obj.island);
       if (target) pts.push(dockPoint(target));
     }
@@ -184,6 +195,7 @@
     var lit = stats.lit || 0, shells = stats.shells || 0;
     var visited = stats.visited || 0, won = !!stats.won;
     return [
+      { id: 'harbour-runner', name: 'Harbour Runner', desc: 'Deliver 3 cargo crates between isles', done: (stats.deliveries || 0) >= 3 },
       { id: 'first-light', name: 'First Light',       desc: 'Relight your first beacon',        done: lit >= 1 },
       { id: 'halfway',     name: 'Halfway Home',      desc: 'Three beacons burning',            done: lit >= 3 },
       { id: 'keeper',      name: 'Keeper of Isles',   desc: 'All six beacons relit',            done: lit >= 6 },
@@ -194,12 +206,71 @@
     ];
   }
 
+  // Named strait currents: visible chevron ribbons on the water that
+  // really push the Skiff. Riding one is faster; fighting one is slower,
+  // so choosing a route through the straits is a real decision.
+  var CURRENTS = [
+    { id: 'lantern',  name: 'Lantern Current',  x1: 1600, y1: 1830, x2: 1750, y2: 1640, width: 105, speed: 62 },
+    { id: 'gullspire', name: 'Gullspire Drift', x1: 680,  y1: 1260, x2: 650,  y2: 1500, width: 95,  speed: 54 },
+    { id: 'cinder',   name: 'Cinder Current',   x1: 1520, y1: 700,  x2: 1580, y2: 1060, width: 110, speed: 66 },
+    { id: 'mangrove', name: 'Mangrove Current', x1: 2100, y1: 1060, x2: 2330, y2: 880,  width: 105, speed: 60 },
+    { id: 'mistral',  name: 'Mistral Current',  x1: 2220, y1: 2160, x2: 2340, y2: 2040, width: 95,  speed: 56 },
+    { id: 'nocturne', name: 'Nocturne Current', x1: 2220, y1: 1500, x2: 2330, y2: 1660, width: 95,  speed: 58 }
+  ];
+  // Drift vector at a point, or null outside every current. Strength
+  // falls off smoothly from the centre line to the ribbon's edge.
+  function currentAt(x, y) {
+    var best = null;
+    CURRENTS.forEach(function (cur) {
+      var dx = cur.x2 - cur.x1, dy = cur.y2 - cur.y1;
+      var len2 = dx * dx + dy * dy;
+      var t = clamp(((x - cur.x1) * dx + (y - cur.y1) * dy) / len2, 0, 1);
+      var px = cur.x1 + dx * t, py = cur.y1 + dy * t;
+      var d = dist(x, y, px, py);
+      if (d > cur.width) return;
+      var fall = Math.cos(d / cur.width * Math.PI / 2);
+      var len = Math.sqrt(len2), mag = cur.speed * fall;
+      if (!best || mag > best.mag) {
+        best = { id: cur.id, name: cur.name, mag: mag,
+                 x: dx / len * mag, y: dy / len * mag,
+                 ux: dx / len, uy: dy / len };
+      }
+    });
+    return best;
+  }
+
+  // Harbour cargo: every dock stacks crates of its island's goods bound
+  // for another isle. Carry one by Skiff, deliver it, and the harbour
+  // feeds you (health + stamina restored). The destination rotates with
+  // each delivery so the route keeps changing.
+  var CARGO_GOODS = {
+    village: 'lantern oil', lighthouse: 'lamp wicks', atoll: 'tide pearls',
+    volcano: 'ember stones', mangrove: 'glowcap mushrooms',
+    ruins: 'star charts', turtle: 'windmill flour'
+  };
+  function cargoOffer(fromId, deliveries) {
+    var from = islandById(fromId);
+    if (!from) return null;
+    var idx = ISLANDS.indexOf(from);
+    var step = 1 + ((deliveries || 0) % (ISLANDS.length - 1));
+    var to = ISLANDS[(idx + step) % ISLANDS.length];
+    return { from: fromId, to: to.id, goods: CARGO_GOODS[fromId] };
+  }
+  // Where an island's cargo crates stand: on land beside its dock.
+  function cargoPoint(island) {
+    var base = shorePoint(island, island.dockAngle, 0.93);
+    var px = Math.cos(island.dockAngle + Math.PI / 2);
+    var py = Math.sin(island.dockAngle + Math.PI / 2);
+    return { x: base.x + px * 52, y: base.y + py * 52 };
+  }
+
   // Save-game shape (localStorage). Pure so it can be round-trip tested.
   function serializeSave(s) {
     return JSON.stringify({
       v: 1, x: Math.round(s.x), y: Math.round(s.y), stage: s.stage,
       shells: s.shells, taken: s.taken, lit: s.lit || [], visited: s.visited || [],
-      hp: Math.round(s.hp), playSeconds: Math.round(s.playSeconds)
+      hp: Math.round(s.hp), playSeconds: Math.round(s.playSeconds),
+      deliveries: s.deliveries || 0, cargo: s.cargo || null
     });
   }
   function parseSave(text) {
@@ -215,6 +286,11 @@
       s.shells = Math.max(0, Math.floor(+s.shells || 0));
       s.hp = clamp(+s.hp || 100, 1, 100);
       s.playSeconds = Math.max(0, +s.playSeconds || 0);
+      s.deliveries = Math.max(0, Math.floor(+s.deliveries || 0));
+      if (!s.cargo || !islandById(s.cargo.from) || !islandById(s.cargo.to) ||
+          s.cargo.from === s.cargo.to) s.cargo = null;
+      else s.cargo = { from: s.cargo.from, to: s.cargo.to,
+                       goods: CARGO_GOODS[s.cargo.from] };
       return s;
     } catch (e) { return null; }
   }
@@ -229,7 +305,8 @@
     clamp: clamp, dist: dist, stepStamina: stepStamina,
     sunElevation: sunElevation, darkness: darkness,
     UPGRADES: UPGRADES, upgradesFor: upgradesFor, nextLitBeacon: nextLitBeacon,
-    achievementsFor: achievementsFor,
+    achievementsFor: achievementsFor, CURRENTS: CURRENTS, currentAt: currentAt,
+    CARGO_GOODS: CARGO_GOODS, cargoOffer: cargoOffer, cargoPoint: cargoPoint,
     serializeSave: serializeSave, parseSave: parseSave
   };
   root.KalaLogic = api;
