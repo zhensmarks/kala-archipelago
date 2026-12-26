@@ -31,6 +31,7 @@ var kept = [
 { x: 8, y: 8, w: 400, h: 216 },
 { x: G.W / 2 - 168, y: 8, w: 336, h: 52 },
 { x: G.W - 266, y: 8, w: 258, h: 216 } ];
+if (state.chapterT > 0) kept.push({ x: 420, y: 70, w: 600, h: 140 }); // chapter card
 items.forEach(function (it) {
 ctx.font = font(600, it.small ? 12.5 : 13.5);
 var w = ctx.measureText(it.text).width + 20, h = it.small ? 22 : 25;

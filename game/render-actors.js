@@ -150,14 +150,16 @@ fill('#24384c'); beginPath();
 ctx.moveTo(-20, -132); ctx.lineTo(0, -150); ctx.lineTo(20, -132); ctx.closePath(); ctx.fill();
 fill('#4a3a2a'); ctx.fillRect(-6, -22, 12, 24);
 if (lit) {
-var ba = state.time * 0.55;
+var ba = G.SCENE === 'cover' ? -0.62 : state.time * 0.55; // staged diagonal
 ctx.save(); ctx.translate(0, -124); ctx.rotate(ba);
-var grad = ctx.createLinearGradient(0, 0, 330, 0);
-grad.addColorStop(0, 'rgba(255,225,150,0.55)'); grad.addColorStop(1, 'rgba(255,225,150,0)');
+var grad = ctx.createLinearGradient(0, 0, 460, 0);
+grad.addColorStop(0, 'rgba(255,190,60,0.88)');
+grad.addColorStop(0.55, 'rgba(255,205,90,0.40)');
+grad.addColorStop(1, 'rgba(255,205,90,0)');
 fill(grad);
-beginPath(); ctx.moveTo(0, 0); ctx.lineTo(330, -34); ctx.lineTo(330, 34); ctx.closePath(); ctx.fill();
+beginPath(); ctx.moveTo(0, 0); ctx.lineTo(460, -27); ctx.lineTo(460, 27); ctx.closePath(); ctx.fill();
 ctx.rotate(Math.PI);
-beginPath(); ctx.moveTo(0, 0); ctx.lineTo(330, -34); ctx.lineTo(330, 34); ctx.closePath(); ctx.fill();
+beginPath(); ctx.moveTo(0, 0); ctx.lineTo(460, -27); ctx.lineTo(460, 27); ctx.closePath(); ctx.fill();
 ctx.restore(); }
 } else if (b.kind === 'lantern') {
 fill('#6d4a2f'); ctx.fillRect(-5, -64, 10, 72);

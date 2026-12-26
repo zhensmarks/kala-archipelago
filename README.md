@@ -4,6 +4,11 @@
 [![rank](https://make.fun/badge/best-open-world-game-20261224-0000/zhensmarks/kala-archipelago/rank.svg)](https://make.fun/bounty/best-open-world-game-20261224-0000)
 [![reward](https://make.fun/badge/best-open-world-game-20261224-0000/zhensmarks/kala-archipelago/reward.svg)](https://make.fun/bounty/best-open-world-game-20261224-0000)
 
+This is not a delivery game: it is about relighting a darkened
+archipelago. A storm snuffed out the six beacons of the Lantern Isles —
+walk the shores, sail the straits, and restore the isles island by
+island, lantern by lantern, until the whole chart burns gold again.
+
 Entered in the [make.fun](https://make.fun) bounty
 [Make the best open world game](https://make.fun/bounty/best-open-world-game-20261224-0000).
 
@@ -11,11 +16,6 @@ An original, complete, offline open-world island adventure for the make.fun
 bounty **"Make the best open world game"** ($175 pool, 50 paid places,
 winner $35, no entry fee; deadline Sunday 27 Dec 2026 07:00 WIB; blind
 rounds 25 Dec 19:00 and 26 Dec 13:00 WIB).
-
-> This is not a delivery game: it is about relighting a darkened
-> archipelago. A storm snuffed out the six beacons of the Lantern Isles —
-> walk the shores, sail the straits, and restore the isles island by
-> island, lantern by lantern, until the whole chart burns gold again.
 
 What sets this archipelago apart is the sea itself: six named **strait
 currents** (teal chevron ribbons on the water and the chart) really carry
