@@ -1,4 +1,3 @@
-// Kala Archipelago — state and world population.
 (function () {
 'use strict';
 var L = window.KalaLogic;
@@ -6,7 +5,7 @@ var canvas = document.getElementById('game');
 var ctx = canvas.getContext('2d');
 if (!ctx) { document.getElementById('fallback').hidden = false; window.KalaGame = {}; return; }
 var params = new URLSearchParams(location.search);
-var SCENE = params.get('scene') || ''; // staging cover|village|boat|map|beacon
+var SCENE = params.get('scene') || '';
 var W = 1280, H = 800, G;
 var GOLD = '#ffd166';
 function fill(colour) { ctx.fillStyle = colour; }
@@ -20,16 +19,18 @@ function resize() {
 window.addEventListener('resize', resize); resize();
 var SAVE_KEY = 'kala-archipelago-save-v1';
 var state = {
-  mode: 'title', prevMode: 'play', // title|play|pause|help|map|dialog|win|journal
+  mode: 'title', prevMode: 'play',
   stage: 0, shells: 0, taken: {}, lit: {}, hp: 100, stamina: 100,
-  dayT: 0.16, weather: 'clear', weatherT: 50, // dayT: 0 dawn, .25 noon, .5 dusk
+  dayT: 0.16, weather: 'clear', weatherT: 50,
   time: 0, playSeconds: 0, toast: '', toastT: 0, banner: '', bannerT: 0,
   chapter: '', chapterSub: '', chapterT: 0, currentsSeen: {},
   dialog: null, hurtT: 0, won: false, clickTarget: null, muted: false,
   visited: { village: true }, hopT: 0, shakeT: 0, cargo: null, deliveries: 0,
-  currentId: '', seen: {}, lookouts: {}, spent: 0, restored: {}, errands: {}
+  currentId: '', seen: {}, lookouts: {}, spent: 0, restored: {}, errands: {},
+  photos: {}, whaleRides: 0, flashT: 0, photoCard: '', photoCardT: 0
 };
-var player = { x: 900, y: 1960, vx: 0, vy: 0, dir: 1, face: -Math.PI / 2, walk: 0, moving: false, inBoat: null, speed: 0 };
+var whale = { mode: 'orbit', x: 2880, y: 1240, a: Math.PI / 2, tx: 0, ty: 0 };
+var player = { x: 900, y: 1960, vx: 0, vy: 0, dir: 1, face: -Math.PI / 2, walk: 0, moving: false, inBoat: null, onWhale: false, speed: 0 };
 var camera = { x: player.x, y: player.y, zoom: 1 };
 var mouse = { x: W / 2, y: H / 2, down: false }, keys = {};
 var particles = [], birds = [], clouds = [], stars = [];
@@ -103,7 +104,6 @@ var LAVA = [[1030, 560, 46], [1120, 700, 38], [900, 660, 34], [1250, 560, 30]], 
   var r = L.mulberry32(99);
   var spots = [[1500, 1050], [1250, 1250], [2150, 1000], [2300, 1500], [1500, 1950], [700, 1350]];
   spots.forEach(function (s, i) { jellies.push({ x: s[0], y: s[1], ph: r() * 6.28, r: 20 + r() * 8, id: i }); }); })();
-// 24 glow shells, seeded stable
 var shells = [];
 (function () {
   var r = L.mulberry32(4242), guard = 0;
@@ -138,5 +138,5 @@ var trees = [], rocks = [], flowers = [];
   butterflies.forEach(function (bf, i) {
     var f = flowers[(i * 37) % Math.max(1, flowers.length)] || { x: 900, y: 1850 };
     bf.hx = bf.x = f.x; bf.hy = bf.y = f.y; }); })();
-window.KalaGame = G = { L, canvas, ctx, params, SCENE, W, H, SAVE_KEY, state, player, camera, mouse, keys, particles, birds, clouds, stars, rngAmbient, turtles, butterflies, LANTERNS, critters, creatureSpot, HOUSES, STALLS, NPCS, boats, npcBoat, LAVA, jellies, shells, trees, rocks, flowers, labelQueue: [], audioUnlocked: false, GOLD, fill, pen, beginPath, rgba };
+window.KalaGame = G = { L, canvas, ctx, params, SCENE, W, H, SAVE_KEY, state, player, whale, camera, mouse, keys, particles, birds, clouds, stars, rngAmbient, turtles, butterflies, LANTERNS, critters, creatureSpot, HOUSES, STALLS, NPCS, boats, npcBoat, LAVA, jellies, shells, trees, rocks, flowers, labelQueue: [], audioUnlocked: false, GOLD, fill, pen, beginPath, rgba };
 })();

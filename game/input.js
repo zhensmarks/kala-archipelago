@@ -1,4 +1,3 @@
-// Kala Archipelago — input keyboard/mouse dan vektor gerak.
 (function () {
 'use strict';
 var G = window.KalaGame;

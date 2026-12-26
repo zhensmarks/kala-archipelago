@@ -1,4 +1,3 @@
-// Kala Archipelago — HUD rendering: quest tracker, compass, minimap, bars, dialog.
 (function () {
 'use strict';
 var G = window.KalaGame;
@@ -73,7 +72,8 @@ var owned = L.UPGRADES.filter(function (u) { return up[u.id]; })
 var ownedText = owned || ('Next: ' + up.next.icon + ' ' + up.next.name +
 ' at ' + up.next.shells + ' shells');
 var guideText = 'Guide ' + L.sightingCount(Object.keys(state.seen)) +
-'/8 · Mended ' + Object.keys(state.restored).length + '/7';
+'/8 · Mended ' + Object.keys(state.restored).length +
+'/7 · Photos ' + Object.keys(state.photos).length + '/7';
 ctx.textAlign = 'left'; ctx.font = font(600, 13);
 if (ctx.measureText(ownedText).width + ctx.measureText(guideText).width >
 w - pad * 2 - 14) ctx.font = font(600, 11.5);
@@ -95,9 +95,9 @@ x + pad, gy + 66 + (state.cargo ? 24 : 0)); }
 ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic'; }
 function drawCompass() {
 var w = 300, x = G.W / 2 - w / 2, y = 14;
-if (G.W < 1180) return; // narrow: skip
+if (G.W < 1180) return;
 panel(x, y, w, 32, 0.78);
-var heading = Math.atan2(Math.cos(player.face), -Math.sin(player.face)); // 0 = north
+var heading = Math.atan2(Math.cos(player.face), -Math.sin(player.face));
 var dirs = [['N', 0], ['NE', 0.785], ['E', 1.571], ['SE', 2.356],
 ['S', 3.142], ['SW', -2.356], ['W', -1.571], ['NW', -0.785]];
 ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
@@ -114,7 +114,7 @@ dirs.forEach(function (d) {
 var rel = G.shortAngle(d[1] - heading);
 if (Math.abs(rel) > 1.25) return;
 var cx = G.W / 2 + rel / 1.25 * (w / 2 - 24);
-if (ox !== null && Math.abs(cx - ox) < 20) return; // star wins
+if (ox !== null && Math.abs(cx - ox) < 20) return;
 ctx.font = d[0].length === 1 ? font(700, 15, G.FONT_DISPLAY) : font(600, 11.5);
 fill(d[0] === 'N' ? '#ff9d7a' : '#dfe9f2');
 ctx.globalAlpha = 1 - Math.abs(rel) / 1.6;
@@ -143,12 +143,11 @@ ctx.save(); ctx.translate(x, y); ctx.scale(sx, sy);
 L.ISLANDS.forEach(function (isl) {
 G.blobPath(ctx, isl, 1.03);
 fill(G.PALETTES[isl.kind].grass); ctx.fill();
-// Chart reads the transformation: relit isles gold, dark isles grey.
 if (L.beaconById(isl.id)) {
 fill(state.lit[isl.id] ? 'rgba(255,209,102,0.34)' : 'rgba(62,76,98,0.62)');
 ctx.fill(); }
 pen(G.PALETTES[isl.kind].sand, 26); ctx.stroke();
-if (!state.visited[isl.id]) { // fog until landed
+if (!state.visited[isl.id]) {
 G.blobPath(ctx, isl, 1.12);
 fill('rgba(210,225,238,0.55)'); ctx.fill(); } });
 ctx.restore();
@@ -173,6 +172,12 @@ fill('#ffb03a');
 ctx.fillRect(x + dest.x * sx - 4.5, y + dest.y * sy - 4.5, 9, 9);
 pen('#7d4a10', 1.6);
 ctx.strokeRect(x + dest.x * sx - 4.5, y + dest.y * sy - 4.5, 9, 9); }
+L.PHOTOS.forEach(function (ph) {
+ellipse(ctx, x + ph.x * sx, y + ph.y * sy, 3.4, 3.4,
+state.photos[ph.island] ? '#a8e3c8' : '#ffffff'); });
+ellipse(ctx, x + G.whale.x * sx, y + G.whale.y * sy, 7, 4, '#7fd8e8');
+pen('#08304a', 1.4);
+beginPath(); ctx.ellipse(x + G.whale.x * sx, y + G.whale.y * sy, 7, 4, 0, 0, 6.2832); ctx.stroke();
 var px = x + player.x * sx, py = y + player.y * sy;
 ctx.save(); ctx.translate(px, py); ctx.rotate(player.face);
 fill('#ffffff'); beginPath();
@@ -234,6 +239,27 @@ return h; }
 function drawHUD() {
 drawQuestTracker(); drawCompass(); drawMinimap();
 drawBars(); drawControlsHint();
+if (player.onWhale) centrePill('✦ SKY-WHALE · WASD fly · E land', 62, 16, 700, '#bfeaf2', '#7fd8e8');
+if (state.flashT > 0) { fill('rgba(255,255,255,' + Math.min(0.85, state.flashT * 2.4) + ')');
+ctx.fillRect(0, 0, G.W, G.H); }
+if (state.photoCardT > 0 && state.photoCard) {
+var cw = 252, ch = 158, cx2 = G.W - cw - 26, cy2 = G.H - ch - 26;
+ctx.save(); ctx.translate(cx2 + cw / 2, cy2 + ch / 2); ctx.rotate(-0.035);
+fill('#fffaf0'); roundRect(-cw / 2, -ch / 2, cw, ch, 8); ctx.fill();
+pen('rgba(120,90,55,0.55)', 1.6); roundRect(-cw / 2, -ch / 2, cw, ch, 8); ctx.stroke();
+var sky = ctx.createLinearGradient(0, -ch / 2 + 12, 0, ch / 2 - 44);
+sky.addColorStop(0, '#7fd8e8'); sky.addColorStop(0.62, '#ffd166'); sky.addColorStop(1, '#0d6d8c');
+fill(sky); ctx.fillRect(-cw / 2 + 12, -ch / 2 + 12, cw - 24, ch - 56);
+ellipse(ctx, 62, -ch / 2 + 40, 17, 17, '#fff3c4');
+fill('#2e7d9c'); beginPath(); ctx.ellipse(-38, -ch / 2 + 52, 52, 15, -0.12, 0, 6.2832); ctx.fill();
+fill('#1f5d7d'); beginPath(); ctx.moveTo(-88, -ch / 2 + 48);
+ctx.lineTo(-116, -ch / 2 + 34); ctx.lineTo(-108, -ch / 2 + 58); ctx.closePath(); ctx.fill();
+fill('#3d9950'); beginPath(); ctx.ellipse(-70, ch / 2 - 52, 74, 20, 0, Math.PI, 0); ctx.fill();
+fill('#4a3520'); ctx.font = font(700, 16.5, G.FONT_DISPLAY); ctx.textAlign = 'center';
+ctx.fillText('📷 ' + state.photoCard, 0, ch / 2 - 24);
+ctx.font = font(600, 12.5); fill('#7d6248');
+ctx.fillText(Object.keys(state.photos).length + ' of 7 views · Lantern Isles', 0, ch / 2 - 6);
+ctx.restore(); }
 var promptH = 0;
 if (state.mode === 'play') {
 var it = G.nearestInteractable();
@@ -253,15 +279,14 @@ ctx.fillText(state.banner, G.W / 2, 104);
 ctx.globalAlpha = 1; }
 if (state.chapterT > 0 && state.chapter) drawChapter(); }
 function drawChapter() {
-// Big restoration chapter card: letterspaced display title + gold rules.
 var a = Math.min(1, state.chapterT / 0.6, (4.2 - state.chapterT) / 0.35 + 0.2);
 ctx.globalAlpha = Math.max(0, a);
 ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
 if ('letterSpacing' in ctx) ctx.letterSpacing = '3px';
 ctx.font = font(700, 40, G.FONT_DISPLAY);
 var tw = ctx.measureText(state.chapter).width;
-var cx = G.W / 2 + 84; // clear of the quest tracker at top-left
-fill('rgba(4,20,32,0.40)'); // cinematic band masks world labels behind
+var cx = G.W / 2 + 84;
+fill('rgba(4,20,32,0.40)');
 roundRect(cx - tw / 2 - 30, 78, tw + 60, 124, 18); ctx.fill();
 fill('rgba(4,20,32,0.72)');
 ctx.fillText(state.chapter, cx + 3, 141);

@@ -114,7 +114,7 @@ check('fast travel hops between lit beacons and wraps', () => {
 check('journal achievements derive from voyage stats', () => {
   const fresh = L.achievementsFor({ lit: 0, shells: 0, visited: 1, won: false });
   assert.ok(fresh.every(a => !a.done));
-  const done = L.achievementsFor({ lit: 6, shells: 24, visited: 7, won: true, deliveries: 3, seen: 8, lookouts: 7, restored: 7, errands: 3 });
+  const done = L.achievementsFor({ lit: 6, shells: 24, visited: 7, won: true, deliveries: 3, seen: 8, lookouts: 7, restored: 7, errands: 3, photos: 7, whaleRides: 2 });
   assert.ok(done.every(a => a.done));
   const mid = L.achievementsFor({ lit: 3, shells: 12, visited: 4, won: false });
   assert.deepStrictEqual(mid.filter(a => a.done).map(a => a.id),
@@ -279,6 +279,48 @@ check('save round-trips errands and drops bogus ones', () => {
   assert.deepStrictEqual(back.errands, { 'sella-ember': 3, 'pip-moth': 1, 'ivo-lanterns': 3 });
   const old = L.parseSave('{"v":1,"stage":2,"taken":[]}');
   assert.deepStrictEqual(old.errands, {});
+});
+
+check('seven photo spots stand on land, one per island', () => {
+  assert.strictEqual(L.PHOTOS.length, 7);
+  const seen = new Set();
+  for (const ph of L.PHOTOS) {
+    assert.ok(L.isLand(ph.x, ph.y), ph.island + ' photo spot not on land');
+    assert.ok(!seen.has(ph.island), 'duplicate photo island ' + ph.island);
+    seen.add(ph.island);
+    assert.strictEqual(L.photoFor(ph.island), ph);
+  }
+  assert.strictEqual(seen.size, 7);
+});
+check('sky-whale orbit circles the archipelago inside the world', () => {
+  for (let t = 0; t < 400; t += 7) {
+    const w = L.whaleOrbit(t);
+    assert.ok(w.x > 200 && w.x < L.WORLD.w - 200, 'whale x in world at t=' + t);
+    assert.ok(w.y > 200 && w.y < L.WORLD.h - 200, 'whale y in world at t=' + t);
+  }
+  const a = L.whaleOrbit(0), b = L.whaleOrbit(90);
+  assert.ok(L.dist(a.x, a.y, b.x, b.y) > 800, 'whale actually travels its circle');
+});
+check('sky-whale answers only from lit isles (Mistral excepted)', () => {
+  assert.ok(!L.whaleCanCall([], 'village'));
+  assert.ok(L.whaleCanCall(['village'], 'village'));
+  assert.ok(!L.whaleCanCall(['village'], 'atoll'));
+  assert.ok(L.whaleCanCall([], 'turtle'), 'beacon-less Mistral Steps always answers');
+});
+check('photo and whale achievements + save round-trip', () => {
+  const ach = L.achievementsFor({ photos: 7, whaleRides: 1 });
+  assert.ok(ach.find(a => a.id === 'shutterbug').done, 'Seven Views at 7 photos');
+  assert.ok(ach.find(a => a.id === 'whale-rider').done, 'Sky-Whale Rider at 1 ride');
+  assert.ok(!L.achievementsFor({ photos: 6 }).find(a => a.id === 'shutterbug').done);
+  const s = { x: 900, y: 1900, stage: 3, shells: 9, taken: [], lit: [],
+              visited: ['village'], hp: 90, playSeconds: 60,
+              photos: ['village', 'bogus', 'ruins'], whaleRides: 3 };
+  const back = L.parseSave(L.serializeSave(s));
+  assert.deepStrictEqual(back.photos, ['village', 'ruins']);
+  assert.strictEqual(back.whaleRides, 3);
+  const old = L.parseSave('{"v":1,"stage":2,"taken":[]}');
+  assert.deepStrictEqual(old.photos, []);
+  assert.strictEqual(old.whaleRides, 0);
 });
 
 console.log('\n' + passed + ' tests passed');

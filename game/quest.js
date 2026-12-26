@@ -1,4 +1,3 @@
-// Kala Archipelago — quest, interaksi, dan dialog.
 (function () {
 'use strict';
 var G = window.KalaGame;
@@ -9,7 +8,6 @@ function screenToWorld(sx, sy) {
 }
 function toast(msg) { state.toast = msg; state.toastT = 3.6; }
 function banner(msg) { state.banner = msg; state.bannerT = 3.2; }
-// Chapter card: the big system title shown at restoration moments.
 function chapter(title, sub) {
   state.chapter = title; state.chapterSub = sub || ''; state.chapterT = 4.2;
   state.bannerT = 0;
@@ -27,6 +25,14 @@ var d = L.dist(player.x, player.y, spot.x, spot.y);
 if (d < bestD) { bestD = d; best = { kind: 'observe', creature: w, spot,
 label: 'Observe the ' + w.name }; } }); return best; }
 function nearestInteractable() {
+  if (player.onWhale) {
+    var near = L.nearestIsland(player.x, player.y);
+    var lo = L.lookoutFor(near.island.id);
+    var canLand = L.isLand(player.x, player.y) || L.dist(player.x, player.y, lo.x, lo.y) < 620;
+    return { kind: 'whale-land', label: canLand
+      ? 'Land the sky-whale on ' + near.island.name.split(' · ')[0]
+      : 'Sky-whale — fly over an isle to land (E)' };
+  }
   if (player.inBoat) {
     var sea = nearestCreature(130); if (sea) return sea;
     for (var a = 0; a < 16; a++) {
@@ -65,9 +71,18 @@ function nearestInteractable() {
     var d = L.dist(player.x, player.y, lo.x, lo.y);
     if (d < 86 && d < bestD) {
       bestD = d;
+      var canCall = state.lookouts[lo.island] &&
+        L.whaleCanCall(Object.keys(state.lit), lo.island) && G.whale.mode === 'orbit';
       best = { kind: 'lookout', lookout: lo,
-        label: state.lookouts[lo.island] ? 'Look out over ' + L.islandById(lo.island).name.split(' · ')[0] : 'Climb the lookout' };
+        label: canCall ? 'Call the sky-whale'
+          : state.lookouts[lo.island] ? 'Look out over ' + L.islandById(lo.island).name.split(' · ')[0]
+          : 'Climb the lookout' };
     } });
+  L.PHOTOS.forEach(function (ph) {
+    var d = L.dist(player.x, player.y, ph.x, ph.y);
+    if (d < 78 && d < bestD + 10) { bestD = d;
+      best = { kind: 'photo', photo: ph,
+        label: (state.photos[ph.island] ? 'Photo again: ' : 'Take a photo: ') + ph.name }; } });
   L.RESTORES.forEach(function (rs) { if (state.restored[rs.island]) return;
     var d = L.dist(player.x, player.y, rs.x, rs.y);
     if (d >= 88 || d >= bestD) return; bestD = d;
@@ -111,11 +126,27 @@ function interact() {
   ' — ' + nSeen + ' of 8 observed' + (nSeen === 4 ? ' · Field Naturalist!' : '') +
   (it.creature.id === 'moth' && state.errands['pip-moth'] === 1
     ? ' Pip will want this news!' : ''));
+  } else if (it.kind === 'whale-land') { landWhale();
+  } else if (it.kind === 'photo') { var ph = it.photo, fresh = !state.photos[ph.island];
+  state.photos[ph.island] = true; state.flashT = 0.35;
+  state.photoCard = ph.name; state.photoCardT = 4.5;
+  var nPhotos = Object.keys(state.photos).length;
+  burst(ph.x, ph.y - 40, '#ffffff', 22, 80); G.chime([1568, 2093]);
+  chapter('PHOTO SPOTS', nPhotos + '/7 · ' + ph.name);
+  toast(fresh ? 'Photo taken: ' + ph.name + ' — ' + nPhotos + ' of 7 views' +
+    (nPhotos === 7 ? ' · Seven Views!' : '') : ph.name + ' — framed again, ' + nPhotos + '/7.');
   } else if (it.kind === 'lookout') { var isl = L.islandById(it.lookout.island), first = !state.lookouts[isl.id];
+  if (!first && L.whaleCanCall(Object.keys(state.lit), isl.id) && G.whale.mode === 'orbit') {
+    G.whale.mode = 'coming'; G.whale.tx = it.lookout.x; G.whale.ty = it.lookout.y;
+    G.chime([392, 587, 784]); banner('The sky-whale answers!');
+    toast('A vast shadow turns toward ' + isl.name.split(' · ')[0] + ' — hold on…');
+  } else {
   state.lookouts[isl.id] = true; state.visited[isl.id] = true; state.hopT = 0.45;
   burst(it.lookout.x, it.lookout.y - 60, '#ffe9a8', 24, 90); G.chime([659, 880, 1046]); banner(isl.name);
   toast(first ? 'Charted from the lookout — ' + Object.keys(state.lookouts).length +
-  ' of 7 lookouts · ' + isl.landmark + ' in view' : isl.landmark + ' — the whole strait in view.');
+  ' of 7 lookouts' + (L.whaleCanCall(Object.keys(state.lit), isl.id)
+    ? ' · press E again to call the sky-whale' : ' · light this beacon to call the sky-whale')
+  : 'The whole strait in view — light this beacon to call the sky-whale.'); }
   } else if (it.kind === 'restore') { var rs = it.site;
     if (L.heldShells(state.shells, state.spent) < L.RESTORE_COST) {
       toast('Mending needs ' + L.RESTORE_COST + ' glow shells in hand.');
@@ -136,7 +167,31 @@ function interact() {
   }
   G.save();
 }
+function mountWhale() {
+  player.onWhale = true; player.inBoat = null; state.clickTarget = null;
+  player.x = G.whale.x; player.y = G.whale.y; state.hopT = 0.5;
+  state.whaleRides++;
+  chapter('RIDE THE SKY-WHALE', 'WASD to fly · E to land on an isle');
+  toast('Aboard the sky-whale — the whole archipelago below you!');
+  G.fanfare(); G.save();
+}
+function landWhale() {
+  var near = L.nearestIsland(player.x, player.y), lo = L.lookoutFor(near.island.id);
+  if (!L.isLand(player.x, player.y)) {
+    if (L.dist(player.x, player.y, lo.x, lo.y) >= 620) {
+      toast('Too far out to sea — fly over an isle, then press E to land.'); return; }
+    player.x = lo.x + 30; player.y = lo.y + 36;
+  }
+  player.onWhale = false; state.clickTarget = null; state.hopT = 0.5;
+  state.visited[near.island.id] = true;
+  G.whale.mode = 'leave';
+  burst(player.x, player.y - 24, '#bfeaf2', 30, 100); G.chime([784, 587]);
+  banner(near.island.name);
+  toast('The sky-whale sets you down and circles away. Call it again from any lit lookout.');
+  G.save();
+}
 function fastTravel() {
+  if (player.onWhale) { toast('You are already flying — land with E first.'); return; }
   if (player.inBoat) { toast('Step ashore first — beacon light carries walkers.'); return; }
   var here = null;
   L.BEACONS.forEach(function (b) {
@@ -181,7 +236,6 @@ function reactionLine(npc) {
     'ships find us now, and so does the morning.';
   return null;
 }
-// Per errand: [offer, waiting, thanks, thanks].
 var ERRAND_LINES = {
 'sella-ember': ['Sailor, a favour? My forge is cold — it wants ember stones. ' +
 'Load a crate at Cinderpeak dock and deliver it here; the harbour board marks it for me.',
@@ -207,7 +261,7 @@ function openDialog(npc) {
     var status = L.errandStatus(errand, state.errands[errand.id], errandStats());
     var talk = ERRAND_LINES[errand.id];
     if (status === 0 && L.errandStatus(errand, 1, errandStats()) === 2) {
-      lines = [talk[0]].concat(talk.slice(2)); action = 'complete'; // already done it
+      lines = [talk[0]].concat(talk.slice(2)); action = 'complete';
     } else if (status === 0) { lines = [lines[0], talk[0]]; action = 'accept'; }
     else if (status === 1) lines = [talk[1]];
     else if (status === 2) { lines = talk.slice(2); action = 'complete'; }
@@ -255,6 +309,6 @@ function closeDialog() {
   }
 }
 Object.assign(G, { screenToWorld, toast, banner, chapter, spawnRing, burst, nearestCreature, errandStats,
-  nearestInteractable, interact, fastTravel, catchUpQuest, lightBeacon, openDialog,
+  nearestInteractable, interact, mountWhale, landWhale, fastTravel, catchUpQuest, lightBeacon, openDialog,
   advanceDialog, closeDialog });
 })();

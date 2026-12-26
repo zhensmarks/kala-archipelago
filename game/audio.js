@@ -1,4 +1,3 @@
-// Kala Archipelago — audio.
 (function () {
 'use strict';
 var G = window.KalaGame;
@@ -14,7 +13,7 @@ function beep(freq, dur, type, gain) {
     g.gain.setValueAtTime(gain || 0.06, audioCtx.currentTime);
     g.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + dur);
     o.connect(g); g.connect(audioCtx.destination); o.start(); o.stop(audioCtx.currentTime + dur);
-  } catch (e) { /* optional */ }
+  } catch (e) { }
 }
 function chime(notes) { notes.forEach(function (n, i) { setTimeout(function () { beep(n, 0.35, 'sine', 0.07); }, i * 110); }); }
 function fanfare() {
